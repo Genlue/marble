@@ -30,9 +30,6 @@ jobs:
           java-version: "21"
           cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android platform 37.2 and build-tools 37.0.0
         shell: bash
         run: |
@@ -40,12 +37,21 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           export ANDROID_HOME="$SDK_ROOT"
           export ANDROID_SDK_ROOT="$SDK_ROOT"
-          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
+          SDKMANAGER=""
+          for candidate in "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n1)"; do
+            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+          if [ -z "$SDKMANAGER" ]; then
             SDKMANAGER="$(command -v sdkmanager || true)"
           fi
+          test -n "$SDKMANAGER"
           echo "SDK_ROOT=$SDK_ROOT"
           echo "sdkmanager=$SDKMANAGER"
+          ls -1 "$SDK_ROOT/cmdline-tools" || true
           if [ ! -d "$SDK_ROOT/platforms/android-37.2" ] || [ ! -d "$SDK_ROOT/build-tools/37.0.0" ]; then
             { yes 2>/dev/null || true; } | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
             if "$SDKMANAGER" --list 2>/dev/null | grep -q 'platforms/android-37\.2'; then
@@ -165,4 +171,3 @@ jobs:
               --latest
           fi
           gh release view "$GITHUB_REF_NAME" --json url,name,isLatest,assets
-
