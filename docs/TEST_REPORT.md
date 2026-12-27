@@ -391,3 +391,30 @@
 - **图片与文字发送范围**：外部 API 最多发送 3 张均匀抽取的照片（最长边 768 px、JPEG q80、`image_url` 的 `detail=low`）与手记正文前 900 字；本地模型最多 3 张（最长边 512 px RGB）与关键词。定位名称不进入拟题提示词。
 - **网络**：模型下载实测 Hugging Face 主源（578 MB 约 2 分钟完成）；hf-mirror.com 回退分支未在真实断网 / 镜像环境下单独验证；暂停后继续已验证同一主源 Range 续传与完整校验。云端 mock 经 `10.0.2.2`（宿主回环）访问，未验证真实公网 HTTPS 代理 / 证书异常场景。
 - **未复测**：Android 17.2 模拟器、横屏 / 平板 / 折叠屏、系统字体 200%、多用户 / 工作资料配置下的模型目录与 Keystore 行为。
+
+### 8.5 v1.3.0 更名 Marble / 新图标 / 仓库迁移（静态与构建检查；按要求未再用 MuMu 复测）
+
+| # | 检查项 | 结果 | 备注 |
+| --- | --- | --- | --- |
+| V1 | 应用名 | PASS | `strings.xml` 的 `app_name` = Marble，`aapt2 dump badging` 的 `application-label='Marble'`；启动页、首页品牌胶囊、关于卡片、分享 / 定位权限 / 版式署名、备份文件名与更新缓存名同步；代码包名仍是 `com.shouji.notes`（debug 为 `com.shouji.notes.debug`），覆盖升级不受影响 |
+| V2 | 新图标 | PASS | `design/icon-source.png` 替换为提供的 1254×1254 玻璃弹珠罐插画；裁切 `(120, 250, 1124, 1254)` = 1004×1004；`python tools/make_icons.py` 重新生成 mdpi–xxxhdpi 的 `ic_launcher` / `ic_launcher_round` / `ic_launcher_foreground` / `ic_launcher_monochrome`、`design/icon-512.png` / `icon-mark.png` / `icon-adaptive-layer.png` / `icon-preview.png` 与 `drawable-nodpi/ic_app_mark.png`；自适应背景色 `#FDE9A8`；已查看圆角 / 圆形 / 深色壁纸 / 单色主题预览 |
+| V3 | 备份命名 | PASS（代码 / 构建） | `Formatters.backupName` → `Marble-备份-YYYYMMDD-HHmm.marble.zip`；备份内部格式 `shouji-backup` v1 与解析逻辑未变，旧 `.shouji.zip` 仍可导入；设置卡片文案与新文件名一致 |
+| V4 | 仓库迁移 | PASS | GitHub 仓库 `Genlue/shouji` → `Genlue/marble`（`gh repo rename`）；本地 `origin` 更新；`UpdateManager.LATEST_RELEASE_API` / `RELEASES_PAGE` → `Genlue/marble`；User-Agent 改为 Marble-Android；CI 产物 `marble-v<tag>.apk` / `marble-demo-backup.zip`；README、NOTICE、第三方声明、设计 / 测试文档链接同步；示例备份 `samples/shouji-demo-backup.zip` → `samples/marble-demo-backup.zip` |
+| V5 | 版本与签名 | PASS | `versionName` 1.3.0 / `versionCode` 5；本地 release 17.7 MB（18,563,265 字节，R8 + 资源压缩）；`apksigner` V2 证书 SHA-256 `65f6ac7052d80fbb24b5e1fabd9c04e56ba791bb00fb193b63f339deafeb2c94`（与 v1.0.0–v1.2.0 相同）；`aapt2` 读出 `versionCode='5'` / `versionName='1.3.0'` / label Marble |
+| V6 | 单测 / 构建 | PASS | `testDebugUnitTest` 44 / 44；`assembleDebug`、`assembleRelease` 成功（原生产物在 `app/build/outputs/apk/`；本轮未改原生代码，两套 ABI 的 `libshouji_llama.so` 仍在包内） |
+| V7 | 边界 | — | 按用户要求不再用 MuMu 测试；桌面图标、主题图标与启动页外观只通过资源尺寸 / 预览图 / APK 打包结果核对，没有在模拟器上目视确认 |
+
+### 8.6 v1.3.0 GitHub 发布与资产校验
+
+| 项 | 值 |
+| --- | --- |
+| 版本 | v1.3.0（versionCode 5） |
+| 仓库 / 标签 | `Genlue/marble`（原 `Genlue/shouji`）· tag `v1.3.0` → commit `76537bf` |
+| 试跑 1 | [run 52135510111](https://github.com/Genlue/marble/actions/runs/52135510111)（workflow_dispatch，f014ac4）失败：新版 `sdkmanager --list` 显示 `ndk/29.0.14206865` 斜杠 id，但安装 NDK 仍必须用分号包名（`Failed to find package 'ndk/29.0.14206865'`）→ 工作流改为显式 `"ndk;29.0.14206865" "cmake;3.22.1"` |
+| 试跑 2 | [run 52135660291](https://github.com/Genlue/marble/actions/runs/52135660291) success（8m1s）：NDK / CMake 安装 → 44 项单测 → `assembleRelease` → `apksigner` 校验 → artifact 上传；发布步骤按预期跳过 |
+| 发布运行 | [run 52136727353](https://github.com/Genlue/marble/actions/runs/52136727353) success（6m18s）：tag 与版本匹配 → 44 项单测 → release 构建 → 签名校验 → GitHub Release 发布 |
+| Release | <https://github.com/Genlue/marble/releases/tag/v1.3.0>（Latest；标题「Marble v1.3.0 · 随手记一下」；发布于 2026-12-27T16:26:51Z，非草稿 / 非预发布） |
+| 资产 | `marble-v1.3.0.apk`（18,561,721 字节，SHA-256 `e003129aff3fcda86a78c22366c8d530d88b290017db1c2702af79114ada5dd1`）；`SHA256SUMS.txt`（173 字节，与下载文件哈希一致）；`marble-demo-backup.zip`（646,166 字节，SHA-256 `3e6ced54bf59c2f6129100932a3ac22ddbfa21ec814c19b12726d0db6cca6d87`） |
+| 发布包校验 | 重新下载后 `aapt2 dump badging`：`package com.shouji.notes versionCode='5' versionName='1.3.0'`、`application-label:'Marble'`、`native-code: 'arm64-v8a' 'x86_64'`；`apksigner` V2 证书 SHA-256 `65f6ac7052d80fbb24b5e1fabd9c04e56ba791bb00fb193b63f339deafeb2c94`（与 v1.0.0–v1.2.0 相同）；包内 `lib/arm64-v8a/libshouji_llama.so` 7,305,120 字节、`lib/x86_64/libshouji_llama.so` 7,862,208 字节 |
+| 本地 / CI 差异 | 本地构建 release 18,563,265 字节（SHA-256 `6ca638da0e400a5bc4ee50077b616d3c7877c851c0d8e64335d8b31e1086c7dc`），CI 发布包 18,561,721 字节（`e003129a…`）；两者 44/44 单测与签名证书一致，正式校验以 Release 的 `SHA256SUMS.txt` 为准；下载到 `dist/release-v1.3.0/`，同一份 APK 亦置于 `dist/marble-v1.3.0.apk` |
+| 未复测 | 按用户要求未在 MuMu 上安装 v1.3.0；桌面图标、启动页与通知栏名称只通过资源尺寸 / 预览图 / `aapt2` 输出核对 |
