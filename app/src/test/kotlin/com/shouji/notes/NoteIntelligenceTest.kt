@@ -86,10 +86,10 @@ class NoteIntelligenceTest {
     }
 
     @Test
-    fun `short very casual writing still receives a complete title`() {
+    fun `short very casual writing keeps the phrase itself as the title`() {
         val result = NoteIntelligence.analyze("好累。", emptyList(), 23, now)
         assertEquals("感怀", result.moodLabel)
-        assertTrue(result.title.length in 4..16, "unexpected title: ${result.title}")
+        assertEquals("好累", result.title)
         assertEquals(NoteLayout.QUOTE, result.layout)
     }
 
@@ -141,8 +141,65 @@ class NoteIntelligenceTest {
     @Test
     fun `old note gets its title without repeating today`() {
         val result = NoteIntelligence.analyze("今天终于把那本拖了很久的书看完了！", emptyList(), 15, now)
-        assertTrue(result.title.contains("拖了很久的书") || result.title.contains("看完了"), "unexpected title: ${result.title}")
+        assertEquals("把那本书看完", result.title)
         assertEquals("雀跃", result.moodLabel)
+    }
+
+    @Test
+    fun `title never reads like a raw opening sentence`() {
+        val cases = listOf(
+            "下雨了，没带伞，淋成落汤鸡，但是空气好清新。" to "下雨了",
+            "大半夜突然想吃火锅，拉了室友一起点外卖，吃得太撑了哈哈。" to "深夜的火锅",
+            "早上起来发现窗台上的多肉长出了新叶子，小小的惊喜。" to "窗台的多肉",
+            "收到了朋友寄来的明信片，上面是海边的照片，好开心。" to "海边的明信片",
+            "洗完澡躺在床上，听着窗外的雨声，突然觉得很安心。" to "窗外的雨声",
+            "第一次尝试做戚风蛋糕，居然没塌！虽然表面有点裂，但味道很不错，下次还要做。" to "第一次做戚风蛋糕",
+        )
+        for ((body, expected) in cases) {
+            val title = NoteIntelligence.analyze(body, emptyList(), 15, now).title
+            assertEquals(expected, title, "unexpected title for: $body")
+            for (bad in listOf("但是", "虽然", "今天", "希望", "感觉")) {
+                assertFalse(title.startsWith(bad), "title $title should not start with $bad")
+            }
+        }
+    }
+
+    @Test
+    fun `mountain mist note gets a calm subject instead of a raw clause`() {
+        val text = "清晨爬到半山腰，雾气还没散。远处的山一层叠着一层，像被水洗过一样，安静得只剩下风声。"
+        val result = NoteIntelligence.analyze(text, emptyList(), 8, now)
+        assertEquals("清晨的雾气", result.title)
+        assertEquals("宁静", result.moodLabel)
+    }
+
+    @Test
+    fun `short single phrase notes are their own title`() {
+        assertEquals("下雨了", NoteIntelligence.analyze("下雨了", emptyList(), 15, now).title)
+        assertEquals("晚安", NoteIntelligence.analyze("晚安", emptyList(), 23, now).title)
+        assertEquals("开心", NoteIntelligence.analyze("开心！", emptyList(), 15, now).title)
+        // Pure interjection still falls back to a complete, gentle title.
+        val noise = NoteIntelligence.analyze("啊啊啊", emptyList(), 15, now)
+        assertTrue(noise.title.length in 4..16, "unexpected title: ${noise.title}")
+    }
+
+    @Test
+    fun `plain offhand complaint defaults to an ordinary day instead of healing`() {
+        val result = NoteIntelligence.analyze("周三，阴天，工作一如既往地忙。", emptyList(), 15, now)
+        assertEquals("daily", result.moodKey)
+        val annoyed = NoteIntelligence.analyze("好烦啊，论文改了三遍还没过，导师又提了一堆意见。", emptyList(), 15, now)
+        assertEquals("感怀", annoyed.moodLabel)
+    }
+
+    @Test
+    fun `title strips fillers and keeps the meaningful action`() {
+        assertEquals(
+            "把房间收拾干净",
+            NoteIntelligence.analyze("今天终于把拖了很久的房间收拾干净了，扔掉好多没用的东西，心里也轻快了不少。", emptyList(), 15, now).title,
+        )
+        assertEquals("读了《活着》", NoteIntelligence.analyze("这周读了《活着》，看完久久不能平静。", emptyList(), 15, now).title)
+        assertEquals("周末爬山", NoteIntelligence.analyze("周末和朋友去爬山，山顶风很大，视野超好，拍了很多照片。", emptyList(), 15, now).title)
+        assertEquals("好热的天气", NoteIntelligence.analyze("今天天气好热，空调坏了，整个人都快化了。", emptyList(), 15, now).title)
+        assertEquals("楼下的花", NoteIntelligence.analyze("随手拍了一张楼下的花，开得正好。", emptyList(), 15, now).title)
     }
 
     @Test

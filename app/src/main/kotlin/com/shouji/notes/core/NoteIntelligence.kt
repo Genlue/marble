@@ -28,6 +28,10 @@ object NoteIntelligence {
 
     private data class ActivityWord(val word: String, val tag: String, val weight: Float)
 
+    private data class ActivityHit(val word: String, val tag: String, val start: Int)
+
+    private data class ClauseForm(val text: String, val penalty: Float)
+
     private val cozy = MoodSpec(
         key = "cozy",
         label = "松弛",
@@ -97,6 +101,8 @@ object NoteIntelligence {
             "曾经" to 2.6f, "那年" to 2.6f, "长大" to 2.4f, "时间" to 1.4f, "加班" to 1.8f,
             "很晚" to 1.8f, "路灯" to 1.4f, "影子" to 1.2f, "忽然" to 0.9f, "突然" to 0.7f,
             "安静下来" to 2.4f, "后来" to 1.8f, "眼泪" to 2.6f, "好久" to 1.1f,
+            "好烦" to 3.2f, "烦死" to 3.4f, "心烦" to 3.1f, "生气" to 3.2f, "气死" to 3.2f,
+            "郁闷" to 3.1f, "难受" to 3.0f, "无语" to 2.4f, "受不了" to 3.0f, "头大" to 2.2f, "头疼" to 2.2f,
         ),
     )
 
@@ -179,6 +185,16 @@ object NoteIntelligence {
         SubjectWord("音乐", "音乐", 6.4f), SubjectWord("歌", "音乐", 5.4f),
         SubjectWord("路灯", "路灯", 6.4f), SubjectWord("影子", "影子", 6.2f),
         SubjectWord("晚风", "晚风", 7.4f),
+        SubjectWord("山雾", "山雾", 8.2f), SubjectWord("晨雾", "山雾", 8.2f),
+        SubjectWord("雾气", "山雾", 8.0f), SubjectWord("雾", "山雾", 4.8f),
+        SubjectWord("雨声", "雨", 7.2f), SubjectWord("地铁", "地铁", 6.6f),
+        SubjectWord("多肉", "多肉", 7.6f), SubjectWord("明信片", "明信片", 7.6f),
+        SubjectWord("键盘", "键盘", 7.0f), SubjectWord("手机", "手机", 6.2f),
+        SubjectWord("戚风蛋糕", "甜点", 8.2f), SubjectWord("红烧肉", "美食", 7.6f),
+        SubjectWord("番茄炒蛋", "家常菜", 7.4f), SubjectWord("煎饼果子", "早餐", 7.2f),
+        SubjectWord("面试", "面试", 7.2f), SubjectWord("考试", "考试", 7.0f),
+        SubjectWord("论文", "论文", 6.8f), SubjectWord("报告", "报告", 6.6f),
+        SubjectWord("方案", "方案", 6.4f), SubjectWord("复查", "复查", 6.6f),
     ).sortedByDescending { it.word.length }
 
     private val activityWords: List<ActivityWord> = listOf(
@@ -193,6 +209,9 @@ object NoteIntelligence {
         ActivityWord("做饭", "做饭", 4.4f), ActivityWord("加班", "加班", 4.2f),
         ActivityWord("拍照", "记录", 4f), ActivityWord("自然醒", "好眠", 4.6f),
         ActivityWord("早起", "早起", 4.2f),
+        ActivityWord("爬山", "爬山", 4.8f), ActivityWord("晨跑", "跑步", 4.8f),
+        ActivityWord("看电影", "看电影", 4.4f), ActivityWord("冥想", "冥想", 4.4f),
+        ActivityWord("复习", "复习", 4.2f), ActivityWord("收拾", "收拾", 4.2f),
     )
 
     // ---- Public API -------------------------------------------------------
@@ -326,8 +345,8 @@ object NoteIntelligence {
 
         // Priority on ties favours the gentler reading, then the stronger text cue.
         val priority = listOf("healing", "cozy", "calm", "joyful", "warm", "free", "reflective", "daily")
-        var winner = moods.first()
-        var best = -1f
+        var winner: MoodSpec? = null
+        var best = 0.0001f
         for (key in priority) {
             val score = scores[key] ?: 0f
             if (score > best + 0.0001f) {
@@ -335,7 +354,9 @@ object NoteIntelligence {
                 winner = moodByKey.getValue(key)
             }
         }
-        return winner
+        // No cue at all (e.g. a plain errand or an offhand complaint) should read as an
+        // ordinary day, not inherit "healing" just for being first in the priority list.
+        return winner ?: daily
     }
 
     private fun scoreCues(text: String, cues: List<Cue>): Float {
@@ -448,6 +469,23 @@ object NoteIntelligence {
 
     // ---- Titles -----------------------------------------------------------
 
+    private val foodTags = setOf("咖啡", "烘焙", "饮品", "茶", "早餐", "晚餐", "午餐", "甜点", "冰淇淋", "美食", "家常菜", "草莓")
+    private val leisureActivities = setOf("散步", "爬山", "跑步", "骑行", "旅行", "发呆", "阅读", "烘焙", "做饭", "看电影", "冥想")
+    private val timeHintOrder = listOf(
+        "大半夜" to "深夜", "半夜" to "深夜", "深夜" to "深夜", "凌晨" to "凌晨",
+        "清晨" to "清晨", "早晨" to "清晨", "早上" to "清晨", "上午" to "上午",
+        "中午" to "午后", "午后" to "午后", "下午" to "午后",
+        "傍晚" to "黄昏", "黄昏" to "黄昏", "晚上" to "夜晚", "夜里" to "夜晚", "夜晚" to "夜晚",
+        "周末" to "周末", "假期" to "假期",
+    )
+    private val descriptorStop = "的了着过地得在是把被和与又还就都也很不没我你他她它这那两几去来到有而而且但却再才只刚更最太真今昨明发现看见拍买收找坐躺放站走片场阵次份杯壶个种些条张之其所以为"
+    private val descriptorBanned = "的了着过地得在是把被和与又还就都也很不没我你他她它这那几些个种份杯壶片场阵次去来到而而且但却再才只刚更最太真今昨明之其所以为"
+    private val singleCharDescriptors = setOf("新", "旧", "小", "大", "老", "甜", "冰", "热", "暖", "冷", "软", "好", "美")
+    private val bareFillers = setOf(
+        "今天", "明天", "昨天", "最近", "刚才", "刚刚", "现在", "然后", "所以", "但是", "可是", "不过",
+        "就是", "这个", "那个", "什么", "怎么", "为什么", "然后呢", "还好", "好吧", "算了",
+    )
+
     fun suggestTitle(
         text: String,
         mood: MoodSpec,
@@ -457,51 +495,68 @@ object NoteIntelligence {
     ): String {
         val clean = text.trim()
         if (clean.isBlank()) return fallbackTitle(mood.key, hour, hasImages, 0)
+        shortNoteTitle(clean)?.let { return it }
+
         val sentences = splitSentences(clean).take(3)
         val joined = sentences.joinToString("，")
         val subjects = findSubjectHits(joined).sortedByDescending { it.weight }
         val primary = subjects.firstOrNull()
         val secondary = subjects.firstOrNull { it.tag != primary?.tag }
+        val timeHint = detectTimeHint(joined)
         val candidates = mutableListOf<TitleCandidate>()
 
         // 1. Highly idiomatic, hand-curated patterns that make casual writing shine.
         if (joined.contains("自然醒") && joined.contains("周末")) {
             candidates += TitleCandidate("睡到自然醒的周末", 40f)
         }
-        if (Regex("什么[也]?(没|不)做").containsMatchIn(joined)) {
+        if (Regex("什么[也]?(没|不)(做|干)").containsMatchIn(joined)) {
             candidates += TitleCandidate("什么也不做的${timeWord(hour)}", 31f)
         }
 
-        // 2. Two food/drink nouns joined by 「配」 read like a café menu line.
-        val foodTags = setOf("咖啡", "烘焙", "饮品", "茶", "早餐", "晚餐", "午餐", "甜点", "冰淇淋", "美食", "草莓")
+        // 2. Two food/drink nouns make a café-menu style title.
         val foodSubjects = subjects.filter { it.tag in foodTags }.distinctBy { it.tag }
         if (foodSubjects.size >= 2) {
             val a = foodSubjects[0].word
             val b = foodSubjects[1].word
-            if (a != b && a.length + b.length <= 12) {
-                candidates += TitleCandidate("${a}配${b}", 34f)
+            if (a != b && a.length + b.length <= 11) {
+                val linkedByPei = joined.contains("配")
+                val connector = if (linkedByPei) "配" else "与"
+                candidates += TitleCandidate("$a$connector$b", if (linkedByPei) 34f else 25f)
             }
         }
 
-        // 3. Subject-led editorial titles: place + descriptor + subject.
+        // 3. Subject-led editorial titles: place / descriptor / time + subject.
         val place = detectPlace(joined)
         if (primary != null) {
-            val descriptor = detectDescriptor(joined, primary)
             val subject = primary.word
-            if (place != null && place != subject && !place.contains(subject) && !subject.contains(place)) {
-                val descriptorPrefix = descriptor?.let { if (it.endsWith("色")) it else "${it}的" }
-                val merged = buildString {
-                    append(place).append('的')
-                    if (descriptorPrefix != null && descriptorPrefix.length + subject.length + place.length + 2 <= 15) {
-                        append(descriptorPrefix)
-                    }
-                    append(subject)
+            val descriptor = detectDescriptor(joined, primary)
+            if (place != null) {
+                // 「海边的明信片」「公园的小狗」: anchor on the strongest subject that is not the place itself.
+                val placeSubject = subjects.firstOrNull {
+                    it.word != place && !place.contains(it.word) && !it.word.contains(place) && it.weight >= 6.2f
                 }
-                if (merged.length in 5..15) candidates += TitleCandidate(merged, 33f)
+                if (placeSubject != null) {
+                    val placeDescriptor = detectDescriptor(joined, placeSubject)?.takeIf {
+                        !it.contains(place) && !place.contains(it)
+                    }
+                    val descriptorPrefix = placeDescriptor?.let { if (it.endsWith("色")) it else "${it}的" }
+                    val merged = buildString {
+                        append(place).append('的')
+                        if (descriptorPrefix != null && descriptorPrefix.length + placeSubject.word.length + place.length + 2 <= 15) {
+                            append(descriptorPrefix)
+                        }
+                        append(placeSubject.word)
+                    }
+                    if (merged.length in 5..15) candidates += TitleCandidate(merged, 33f)
+                }
             }
             if (descriptor != null) {
                 val phrased = "${descriptor}的${subject}"
                 if (phrased.length in 4..14) candidates += TitleCandidate(phrased, 30f)
+            }
+            if (timeHint != null && primary.weight >= 7.2f && timeHint !in setOf("周末", "假期")) {
+                val rooted = "${timeHint}的${subject}"
+                if (rooted.length in 5..14) candidates += TitleCandidate(rooted, 28.5f)
             }
             if (secondary != null && primary.weight >= 6.4f && secondary.weight >= 6.4f) {
                 if (primary.word != secondary.word) {
@@ -515,36 +570,185 @@ object NoteIntelligence {
             }
         }
 
-        // 4. Verbatim clauses from the opening sentences.
+        // 4. Light activity titles: "周末爬山" / "公园散步".
+        val activity = findActivityHits(joined).firstOrNull { it.tag in leisureActivities }
+        if (activity != null) {
+            if (timeHint != null && timeHint != activity.tag && timeHint.length + activity.tag.length <= 8 &&
+                shareSentence(joined, timeHint, activity.word)
+            ) {
+                candidates += TitleCandidate("${timeHint}${activity.tag}", 26.5f)
+            }
+            if (place != null && place.length + activity.tag.length <= 9 &&
+                place != activity.tag && !place.contains(activity.tag) && !activity.tag.contains(place) &&
+                !place.contains(activity.word) && !activity.word.contains(place) &&
+                shareClause(joined, place, activity.word)
+            ) {
+                candidates += TitleCandidate("${place}${activity.tag}", 26f)
+            }
+        }
+
+        // 5. Cleaned opening clauses — stripped of fillers, never raw sentence dumps.
+        val clauseCandidates = mutableListOf<TitleCandidate>()
         var sentenceIndex = 0
         for (sentence in sentences.take(2)) {
-            val clauses = sentence.split(Regex("[，,、：:；;—]+")).filter { it.isNotBlank() }
+            val clauses = splitClauses(sentence).take(6)
             var clauseIndex = 0
-            for (raw in clauses.take(5)) {
-                val original = stripOuterParticles(raw)
-                val cleaned = cleanClause(raw)
-                for ((candidateText, penalty) in listOf(original to 0f, cleaned to 0.2f)) {
-                    if (candidateText.length !in 4..16) continue
-                    if (isDiscourseOnly(candidateText)) continue
-                    var score = 11f - abs(candidateText.length - 9) * 0.72f
+            for (raw in clauses) {
+                for (form in clauseTitleForms(raw)) {
+                    val candidateText = form.text
+                    if (candidateText.length !in 2..10) continue
+                    if (isDiscourseOnly(candidateText) || isNoise(candidateText)) continue
+                    if (startsWithBadLeader(candidateText) || hasBadEnding(candidateText)) continue
+                    var score = 11.5f - abs(candidateText.length - 8) * 0.82f
                     val clauseHits = findSubjectHits(candidateText)
-                    if (clauseHits.isNotEmpty()) score += 3.0f + (clauseHits.first().weight - 5f) * 0.3f
-                    score -= sentenceIndex * 1.2f
-                    score -= clauseIndex * 0.35f
-                    score -= penalty
-                    if (clauseHits.isEmpty() && primary != null && primary.weight >= 7.4f) score -= 2.2f
-                    if (candidateText.endsWith("了") && candidateText.length > 10) score -= 0.4f
-                    candidates += TitleCandidate(candidateText, score)
+                    if (clauseHits.isNotEmpty()) score += 3.2f + (clauseHits.maxOf { it.weight } - 5f) * 0.32f
+                    score -= sentenceIndex * 1.25f
+                    score -= clauseIndex * 0.36f
+                    score -= form.penalty
+                    score += sentenceLikePenalty(candidateText)
+                    if (candidateText.endsWith("的一天") || candidateText.endsWith("的日子") ||
+                        candidateText.endsWith("的时光") || candidateText.endsWith("的瞬间") ||
+                        candidateText.endsWith("的时刻") || candidateText.endsWith("的片刻") ||
+                        candidateText.endsWith("的午后") || candidateText.endsWith("的清晨") ||
+                        candidateText.endsWith("的早晨") || candidateText.endsWith("的夜晚") ||
+                        candidateText.endsWith("的黄昏") || candidateText.endsWith("的周末")
+                    ) score += 1.6f
+                    if (candidateText.contains("《") && candidateText.contains("》")) score += 1.6f
+                    if (Regex("(到(深夜|凌晨|很晚|天亮)|到[一二两三四五六七八九十\\d]+点|一整[天晚]|一上午|一下午)").containsMatchIn(candidateText)) {
+                        score += 0.8f
+                    }
+                    clauseCandidates += TitleCandidate(candidateText, score)
                 }
                 clauseIndex++
             }
             sentenceIndex++
         }
+        val bestClause = clauseCandidates.maxByOrNull { it.score }
+        if (bestClause != null) {
+            // Editorial phrases outrank a merely passable clause; clauses still win when
+            // there is no strong subject / place / time to build a title around.
+            candidates += TitleCandidate(bestClause.text, (bestClause.score - 4.5f).coerceAtMost(19f))
+        }
+        clauseCandidates.firstOrNull {
+            it.text.endsWith("的一天") || it.text.endsWith("的日子") || it.text.endsWith("的时光")
+        }?.let { candidates += it }
 
         val best = candidates.maxByOrNull { it.score }
         val chosen = best?.text?.let { tidyTitle(it) }
-        if (!chosen.isNullOrBlank() && chosen.length >= 3) return chosen.take(16)
+        if (!chosen.isNullOrBlank() && chosen.length >= 2) return chosen.take(16)
         return fallbackTitle(mood.key, hour, hasImages, clean.hashCode())
+    }
+
+    /** A short, single-phrase note is already its own headline ("好累", "下雨了", "晚安"). */
+    private fun shortNoteTitle(clean: String): String? {
+        if (splitSentences(clean).size != 1) return null
+        val raw = stripOuterParticles(clean)
+        if (raw.isEmpty() || raw.any { it.isWhitespace() }) return null
+        val normalized = cleanClause(raw)
+        val candidate = normalized.takeIf { it.length in 2..6 } ?: raw
+        if (candidate.length !in 2..8) return null
+        if (candidate.any { it.isWhitespace() }) return null
+        if (isNoise(candidate) || isDiscourseOnly(candidate) || candidate in bareFillers) return null
+        return tidyTitle(candidate)
+    }
+
+    private fun splitClauses(sentence: String): List<String> =
+        sentence.split(Regex("[，,、：:；;—]+|(?=但是|可是|不过|所以|于是|然后|结果|而且|虽然|因为|如果)"))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+    private fun detectTimeHint(text: String): String? {
+        var best: Pair<Int, String>? = null
+        for ((phrase, canonical) in timeHintOrder) {
+            val idx = text.indexOf(phrase)
+            if (idx >= 0 && (best == null || idx < best.first)) best = idx to canonical
+        }
+        return best?.second
+    }
+
+    private fun findActivityHits(text: String): List<ActivityHit> =
+        activityWords.mapNotNull { act ->
+            val idx = text.indexOf(act.word)
+            if (idx < 0) null else ActivityHit(act.word, act.tag, idx)
+        }.sortedBy { it.start }
+
+    private fun shareClause(text: String, a: String, b: String): Boolean =
+        text.split(Regex("[，,。！？!?；;\\n]+")).any { it.contains(a) && it.contains(b) }
+
+    private fun shareSentence(text: String, a: String, b: String): Boolean =
+        text.split(Regex("[。！？!?；;\\n]+")).any { it.contains(a) && it.contains(b) }
+
+    private fun clauseTitleForms(raw: String): List<ClauseForm> {
+        val out = mutableListOf<ClauseForm>()
+        val base = stripOuterParticles(raw)
+        if (base.isEmpty()) return out
+        fun add(text: String, penalty: Float) {
+            val t = tidyTitle(text)
+            if (t.isNotEmpty() && out.none { it.text == t }) out += ClauseForm(t, penalty)
+        }
+        val cleaned = cleanClause(raw)
+        add(cleaned, 0f)
+        // 「第一次…」 is already a headline in itself.
+        val firstIdx = base.indexOf("第一次")
+        if (firstIdx > 0) add(cleanClause(base.substring(firstIdx)), -0.6f)
+        // X好Y → Y的X / 好Y的X (空气好清新 → 清新的空气; 天气好热 → 好热的天气).
+        Regex("^([\\u4e00-\\u9fa5]{2})(好|很|太|真|超|挺|非常|特别|有点)([\\u4e00-\\u9fa5]{1,2})$")
+            .matchEntire(cleaned)?.let { m ->
+                val prefix = m.groupValues[1]
+                val adv = m.groupValues[2]
+                val adj = m.groupValues[3]
+                val adjective = if (adj.length == 1) "${if (adv == "很") "很" else adv}$adj" else adj
+                add("${adjective}的${prefix}", -0.8f)
+            }
+        // Drop a leftover 了 in the middle: 「去了医院」→「去医院」.
+        if (cleaned.contains("了")) {
+            val without = tidyTitle(cleaned.replace("了", ""))
+            if (without.length >= 3) add(without, 0.4f)
+        }
+        return out
+    }
+
+    private fun startsWithBadLeader(text: String): Boolean {
+        val leaders = listOf(
+            "但是", "可是", "不过", "所以", "因为", "如果", "虽然", "而且", "然后", "结果", "就是", "其实", "还有",
+            "突然", "忽然", "感觉", "觉得", "发现", "希望", "终于", "居然", "竟然", "那么", "这个", "那个",
+            "今天", "昨天", "明天", "最近", "刚才", "刚刚", "正在", "一直", "总是",
+        )
+        return leaders.any { text.startsWith(it) } || text.first() in "的了着过吧啊吗呢啦哦呀嘛"
+    }
+
+    private fun hasBadEnding(text: String): Boolean {
+        if (text.last() in "吧啊吗呢啦哦嘛呀哈") return true
+        val endings = listOf("的时候", "然后", "但是", "因为", "所以", "如果", "而且", "不过", "可是", "然后呢", "的")
+        return endings.any { text.endsWith(it) }
+    }
+
+    private fun sentenceLikePenalty(text: String): Float {
+        var penalty = 0f
+        if (Regex("[我你他她它]|咱们|我们|你们|他们").containsMatchIn(text)) penalty += 1.4f
+        // Count 了 only; 着/过 are far too common inside ordinary words (活着、听着…).
+        val particles = text.count { it == '了' }
+        penalty += particles * 0.9f
+        for (marker in listOf(
+            "但是", "可是", "不过", "所以", "因为", "如果", "虽然", "而且", "然后", "结果", "希望", "感觉", "觉得",
+            "发现", "突然", "忽然", "终于", "居然", "竟然", "其实", "真的", "有点", "非常", "特别", "好像", "似乎",
+            "还是", "又是",
+        )) {
+            if (text.contains(marker)) penalty += 0.9f
+        }
+        val degree = Regex("(很|太|真|超|挺|非常|特别|有点)").findAll(text).count()
+        penalty += degree * 1.0f
+        if (text.startsWith("把")) penalty -= 0.6f
+        if (Regex("^(看完|读完|听完|写完|做完|吃完|跑完)").containsMatchIn(text) && text.length > 6) penalty += 0.9f
+        return -penalty.coerceAtMost(4.2f)
+    }
+
+    private fun isNoise(text: String): Boolean {
+        val letters = text.filter { it.isLetterOrDigit() }
+        if (letters.isEmpty()) return true
+        if (letters.length >= 2 && letters.all { it == letters.first() }) return true
+        val meaningful = letters.filterNot { it in "嗯呃额哎诶啊哦噢唉害哈呀吧呢吗啦嘛呵" }
+        return meaningful.length < 2
     }
 
     private fun fallbackTitle(moodKey: String, hour: Int, hasImages: Boolean, seed: Int): String {
@@ -561,7 +765,7 @@ object NoteIntelligence {
                 "cozy" -> listOf("慢下来的一天", "什么都不做的片刻", "给自己留一点空白")
                 "healing" -> listOf("被今天轻轻接住", "细小而确定的幸福", "今天也有被好好对待")
                 "joyful" -> listOf("今天的小小雀跃", "把快乐记在这里", "值得开心的一件小事")
-                "reflective" -> listOf("夜色里的一点心事", "时间留下的轻轻回响", "想对今天说声辛苦")
+                "reflective" -> listOf("时间留下的轻轻回响", "想对今天说声辛苦", "心里的一点小波澜")
                 "warm" -> listOf("平常日子里的温度", "被惦记的一个瞬间", "把暖意写下来")
                 "free" -> listOf("跟着风走一走", "去更远一点的地方", "把自由写进今天")
                 else -> when (time) {
@@ -587,45 +791,58 @@ object NoteIntelligence {
 
     private fun cleanClause(raw: String): String {
         var s = stripOuterParticles(raw)
-        val interjections = listOf("嗯", "呃", "额", "哎", "诶", "啊", "哦", "噢", "唉", "害")
-        var changed = true
-        while (changed) {
-            changed = false
-            for (word in interjections) {
-                if (s.startsWith(word) && s.length > word.length + 3) {
-                    s = s.removePrefix(word)
-                    changed = true
-                }
-            }
-        }
+        val interjections = listOf("嗯", "呃", "额", "哎", "诶", "啊", "哦", "噢", "唉", "害", "哈哈", "嘿嘿")
         val transitions = listOf(
-            "怎么说呢", "说实话", "老实说", "总之", "然后", "其实", "就是", "还有", "而且", "不过", "但是",
-            "所以", "于是", "另外", "对了", "刚好", "正好",
+            "又是一整天", "又是一天", "怎么说呢", "说实话", "老实说", "老实讲", "总之", "然后", "其实", "就是", "还有", "而且", "不过", "但是",
+            "可是", "所以", "于是", "另外", "对了", "刚好", "正好", "结果", "居然", "竟然", "好在", "终于", "后来",
+            "最后", "首先", "突然", "忽然", "感觉", "觉得", "发现", "原来", "好像", "似乎", "希望", "真想", "好想",
+            "试着", "尝试", "我在想", "我想", "在想", "又是", "还是", "只是", "怕",
         )
-        changed = true
-        while (changed) {
+        val withPeople = listOf("和朋友", "和室友", "和同事", "和同学", "和闺蜜", "和家人", "和爸妈")
+        val timePrefixes = listOf(
+            "今天早上", "今天上午", "今天中午", "今天下午", "今天傍晚", "今天晚上", "昨天早上", "昨天晚上",
+            "今天", "昨天", "前天", "最近", "刚刚", "刚才", "早上", "上午", "中午", "下午", "傍晚", "晚上",
+            "大半夜", "半夜", "深夜", "凌晨", "清晨", "早晨", "这天", "那天", "这周", "上周", "今年", "去年",
+        )
+        // Peel filler layers repeatedly: 「今天终于…」→「终于…」→…
+        var changed = true
+        var guard = 0
+        while (changed && guard < 5) {
             changed = false
-            for (word in transitions) {
-                if (s.startsWith(word) && s.length > word.length + 3) {
-                    s = s.removePrefix(word)
-                    changed = true
-                }
+            guard++
+            while (true) {
+                val hit = interjections.firstOrNull { s.startsWith(it) && s.length > it.length + 2 } ?: break
+                s = s.removePrefix(hit)
+                changed = true
+            }
+            while (true) {
+                val hit = transitions.firstOrNull { s.startsWith(it) && s.length > it.length + 2 } ?: break
+                s = s.removePrefix(hit)
+                changed = true
+            }
+            withPeople.firstOrNull { s.startsWith(it) && s.length > it.length + 3 }?.let {
+                s = s.removePrefix(it)
+                changed = true
+            }
+            timePrefixes.firstOrNull { s.startsWith(it) && s.length - it.length >= 4 }?.let {
+                s = s.removePrefix(it)
+                changed = true
             }
         }
-        val timePrefixes = listOf("今天", "昨天", "前天", "最近", "刚刚", "刚才", "早上", "上午", "中午", "下午", "傍晚", "晚上", "这天", "那天")
-        for (word in timePrefixes) {
-            if (s.startsWith(word) && s.length - word.length >= 4) {
-                s = s.removePrefix(word)
-                break
-            }
-        }
+        s = s.replace("第一次尝试", "第一次").replace("尝试着", "")
+        s = s.replace(Regex("(把|将|被)?[\\u4e00-\\u9fa5]{1}了很久的")) { it.groupValues[1] }
+        s = s.replace(Regex("^去(?=[看吃买做拍爬跑走逛听读写喝玩])"), "")
+        s = s.replace(Regex("了(?=[一二两三四五六七八九十半几个])"), "")
+        s = stripOuterParticles(s)
+        while (s.length > 3 && s.last() in "了吧啊呀呢啦哦嘛哈") s = s.dropLast(1)
+        while (s.length > 4 && s.endsWith("的时候")) s = s.removeSuffix("的时候")
         return stripOuterParticles(s)
     }
 
     private fun isDiscourseOnly(text: String): Boolean {
         val t = text.trim()
-        if (t.length < 3) return true
-        return Regex("^(就是|其实|然后|还有|突然|忽然|感觉|觉得|发现|原来|总之|怎么说呢|说实话|老实说|有点|有一点)+$").matches(t)
+        if (t.length < 2) return true
+        return Regex("^(就是|其实|然后|还有|突然|忽然|感觉|觉得|发现|原来|总之|怎么说呢|说实话|老实说|有点|有一点|希望|但是|可是|不过|所以|因为|如果|虽然|而且|结果|还是|又是|今天|昨天|明天|最近|刚才|刚刚|现在|真的|确实|好像|似乎|终于|居然|竟然|反正|算了|嗯+|啊+|哦+|哈+|呃+|额+|唉+)+$").matches(t)
     }
 
     private fun splitSentences(text: String): List<String> =
@@ -654,53 +871,62 @@ object NoteIntelligence {
 
     private fun detectPlace(text: String): String? {
         val patterns = listOf(
-            Regex("(下班|回家|上班|放学|出门|散步)路上"),
-            Regex("楼下(?:的)?[\\u4e00-\\u9fa5]{0,4}(?:店|馆|铺|摊|咖啡店|书店)"),
-            Regex("(街角|巷口|窗边|阳台|公园|山顶|湖边|河边|咖啡馆|咖啡店|书店|图书馆|车站|地铁上|厨房里|房间里)"),
+            Regex("(下班|回家|上班|放学|出门|散步|晨跑)路上"),
+            Regex("楼下(?:的)?[\\u4e00-\\u9fa5]{0,4}(?:店|馆|铺|摊)"),
+            Regex("(街角|巷口|窗边|窗台|阳台|公园|山顶|湖边|河边|海边|咖啡馆|咖啡店|小酒馆|酒馆|书店|图书馆|车站|地铁上|厨房里|房间里|食堂|操场)"),
         )
         var best: Pair<Int, String>? = null
         for (regex in patterns) {
             val match = regex.find(text) ?: continue
-            val value = if (match.value.endsWith("路上")) {
-                match.value
-            } else if (match.groupValues.size > 1 && match.groupValues[1].isNotEmpty()) {
-                match.groupValues[1]
-            } else {
-                match.value
-            }
+            val groups = match.groupValues.drop(1).filter { it.isNotEmpty() }
+            val value = if (match.value.endsWith("路上")) match.value else groups.firstOrNull() ?: match.value
             if (best == null || match.range.first < best.first) best = match.range.first to value
         }
         return best?.second
     }
 
     private fun detectDescriptor(text: String, subject: SubjectHit): String? {
-        // Only adjectives immediately before the subject: 「粉橘色的晚霞」.
         var idx = text.indexOf(subject.word)
         while (idx >= 0) {
-            if (idx >= 1) {
-                var cursor = idx - 1
-                if (text[cursor] == '的') cursor--
-                if (cursor >= 0) {
-                    val stop = "在是把被和与又还就都也很不没今昨明我你他她它这那两几些个种份杯壶片场阵次去来到有里上中下着过了得地之其所为以而且但却再才只刚更最太真太好"
-                    var start = cursor
-                    while (start > 0 && cursor - start < 4 && text[start - 1] !in stop && !text[start - 1].isWhitespace()) start--
-                    val raw = text.substring(start, cursor + 1)
-                    val candidate = cleanupDescriptor(raw)
-                    if (candidate != null) return candidate
+            // 「……的 + subject」 (粉橘色的晚霞 / 窗台上的多肉).
+            if (idx >= 1 && text[idx - 1] == '的') {
+                var start = idx - 1
+                while (start > 0 && idx - 1 - start < 4) {
+                    val c = text[start - 1]
+                    if (!c.isLetter() || c in descriptorStop) break
+                    start--
                 }
+                val raw = text.substring(start, idx - 1)
+                cleanupDescriptor(raw)?.let { return it }
             }
-            idx = text.indexOf(subject.word, idx + 1)
+            // Attached adjective without 的 (粉橘色晚霞 / 新键盘). Keep the bar high so a verb
+            // phrase like 「早上挤」 never becomes a descriptor.
+            if (idx >= 1) {
+                var start = idx
+                while (start > 0 && idx - start < 3) {
+                    val c = text[start - 1]
+                    if (!c.isLetter() || c in descriptorStop) break
+                    start--
+                }
+                val raw = text.substring(start, idx)
+                val looksLikeModifier = (raw.length == 1 && raw in singleCharDescriptors) ||
+                    (raw.length in 2..3 && raw.endsWith("色"))
+                if (looksLikeModifier) cleanupDescriptor(raw)?.let { return it }
+            }
+            val next = text.indexOf(subject.word, idx + subject.word.length)
+            if (next <= idx) break
+            idx = next
         }
         return null
     }
 
     private fun cleanupDescriptor(raw: String): String? {
-        val banned = "在是把被和与又还就都也很不没今昨明我你他她它这那两几些个种份杯壶片场阵次去来到有里上中下着过了得地之其所为以而且但却再才只刚更最太真好"
-        var s = raw.trim()
-        while (s.endsWith("的")) s = s.dropLast(1)
-        if (s.length !in 2..4) return null
-        if (s.any { it in banned }) return null
+        var s = raw.trim().trim('的')
+        s = s.replace(Regex("^[一两几半][个只张条份杯壶片场阵次件些]"), "")
+        if (s.length !in 1..4) return null
         if (!s.all { it.isLetter() }) return null
+        if (s.any { it in descriptorBanned }) return null
+        if (s.length == 1 && s !in singleCharDescriptors) return null
         if (s in setOf("这样", "那样", "这种", "那种", "一切", "所有", "很多", "好多", "有些", "一点", "一片", "一场", "一款")) return null
         return s
     }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,12 +34,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -189,8 +195,15 @@ fun GlassSheet(
             ),
         )
     }
-    LaunchedEffect(Unit) { visible = true }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(Unit) {
+        // A modal sheet replaces the page underneath; don't leave a stale IME floating above it.
+        focusManager.clearFocus()
+        visible = true
+    }
     BackHandler(enabled = true, onBack = onDismiss)
+    // Sheets are drawn inside the page (so they can sample its backdrop); edge-to-edge windows
+    // are not resized by the keyboard, so the sheet has to follow the IME insets itself.
     Box(modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
@@ -210,18 +223,23 @@ fun GlassSheet(
         }
         AnimatedVisibility(
             visible = visible,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(Alignment.BottomCenter).imePadding(),
             enter = slideInVertically(tween(280)) { it } + fadeIn(tween(200)),
             exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(150)),
         ) {
-            Box(
+            BoxWithConstraints(
                 Modifier.fillMaxWidth().padding(horizontal = 10.dp).navigationBarsPadding().padding(bottom = 10.dp),
                 contentAlignment = Alignment.BottomCenter,
             ) {
+                // With a keyboard open there may not be enough room for a tall sheet; let the
+                // content scroll instead of sliding underneath the IME or off the top edge.
+                val sheetMaxHeight = maxHeight
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 560.dp),
+                        .widthIn(max = 560.dp)
+                        .heightIn(max = sheetMaxHeight)
+                        .pointerInput(Unit) { detectTapGestures { } },
                 ) {
                     // GlassUI's glass surface belongs to the background layer. Keeping it out
                     // of the text's modifier chain means the fill/bloom stroke never washes
@@ -251,7 +269,11 @@ fun GlassSheet(
                             ),
                     )
                     Column(
-                        Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 20.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = sheetMaxHeight)
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 20.dp),
                     ) {
                         Box(
                             Modifier
@@ -354,12 +376,15 @@ fun TitleEditSheet(
     val colors = ShoujiTheme.colors
     var text by remember(currentTitle) { mutableStateOf(currentTitle) }
     val focusRequester = remember { FocusRequester() }
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) {
         delay(220)
         runCatching { focusRequester.requestFocus() }
         keyboard?.show()
+        delay(320)
+        runCatching { bringIntoViewRequester.bringIntoView() }
     }
     GlassSheet(backdrop = backdrop, onDismiss = onDismiss, modifier = modifier) {
         Text("改个标题", style = ShoujiType.sectionTitle.copy(fontSize = 22.sp), color = colors.ink)
@@ -377,6 +402,7 @@ fun TitleEditSheet(
                 .clip(inputShape)
                 .background(colors.inputField)
                 .border(1.dp, colors.hairline, inputShape)
+                .bringIntoViewRequester(bringIntoViewRequester)
                 .padding(horizontal = 15.dp, vertical = 12.dp),
         ) {
             if (text.isEmpty()) {

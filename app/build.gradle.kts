@@ -6,6 +6,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// GitHub Actions supplies the same debug-certificate keystore used for v1.0.0 (via secrets), so
+// published builds stay upgrade-compatible. Local builds fall back to the machine's debug key.
+val ciKeystorePath = System.getenv("SHOUJI_KEYSTORE_FILE")
+val useCiKeystore = !ciKeystorePath.isNullOrBlank() && file(ciKeystorePath).exists()
+
 android {
     namespace = "com.shouji.notes"
     compileSdk {
@@ -20,8 +25,19 @@ android {
         // GlassUI's Android blur pipeline is native to Android 13+ (API 33).
         minSdk = 33
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
+    }
+
+    signingConfigs {
+        if (useCiKeystore) {
+            create("release") {
+                storeFile = file(ciKeystorePath!!)
+                storePassword = System.getenv("SHOUJI_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SHOUJI_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("SHOUJI_KEY_PASSWORD") ?: System.getenv("SHOUJI_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     compileOptions {
@@ -41,7 +57,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (useCiKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

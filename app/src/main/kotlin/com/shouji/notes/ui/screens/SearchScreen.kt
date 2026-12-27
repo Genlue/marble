@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -99,6 +100,7 @@ fun SearchScreen(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
+                    .imePadding()
                     .padding(horizontal = 18.dp),
                 contentAlignment = Alignment.TopCenter,
             ) {
@@ -227,7 +229,7 @@ fun SearchScreen(
             backdrop = backdrop,
             onDismiss = viewModel::dismissSnackbar,
             onAction = viewModel::onSnackbarAction,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 20.dp, start = 18.dp, end = 18.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 20.dp, start = 18.dp, end = 18.dp),
         )
     }
 }

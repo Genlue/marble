@@ -28,7 +28,7 @@ data class BackupDocument(
     val format: String = NoteRepository.BACKUP_FORMAT,
     val version: Int = NoteRepository.BACKUP_VERSION,
     val exportedAt: Long = 0L,
-    val appVersion: String = "1.0.0",
+    val appVersion: String = "1.0.1",
     val notes: List<Note> = emptyList(),
 )
 

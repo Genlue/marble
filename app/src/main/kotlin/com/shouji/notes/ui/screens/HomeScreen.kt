@@ -1,5 +1,16 @@
 package com.shouji.notes.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,28 +36,40 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
 import com.shouji.notes.R
 import com.shouji.notes.HomeFilter
@@ -54,12 +77,11 @@ import com.shouji.notes.ShoujiUiState
 import com.shouji.notes.ShoujiViewModel
 import com.shouji.notes.SnackbarMessage
 import com.shouji.notes.core.Note
-import com.shouji.notes.ui.components.AccentTag
+import com.shouji.notes.core.NoteFeed
 import com.shouji.notes.ui.components.AmbientBackground
 import com.shouji.notes.ui.components.GlassFilterChip
 import com.shouji.notes.ui.components.GlassIconButton
 import com.shouji.notes.ui.components.GlassPillButton
-import com.shouji.notes.ui.components.GlassSheet
 import com.shouji.notes.ui.components.GlassSurface
 import com.shouji.notes.ui.components.NoteArtwork
 import com.shouji.notes.ui.components.NotePaper
@@ -74,6 +96,10 @@ import com.shouji.notes.ui.theme.ensureWhiteTextContrast
 import com.shouji.notes.ui.util.Formatters
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeScreen(
@@ -85,7 +111,9 @@ fun HomeScreen(
     val now = remember { System.currentTimeMillis() }
     val published = state.published
     val drafts = state.drafts
-    var showFilterSheet by remember { mutableStateOf(false) }
+    var showFilterMenu by remember { mutableStateOf(false) }
+    var filterBounds by remember { mutableStateOf<Rect?>(null) }
+    val feedListState = rememberLazyListState()
     val filtered = remember(published, state.filter) {
         when (state.filter) {
             HomeFilter.ALL -> published
@@ -94,13 +122,36 @@ fun HomeScreen(
             HomeFilter.TEXT -> published.filter { it.body.isNotBlank() }
         }
     }
+    // Reveal the archive a page at a time; changing the filter starts a fresh first page.
+    var visibleLimit by rememberSaveable(state.filter) { mutableIntStateOf(NoteFeed.PAGE_SIZE) }
+    val monthSections = remember(filtered, visibleLimit) {
+        NoteFeed.sections(
+            notes = filtered,
+            limit = visibleLimit,
+            monthKey = Formatters::monthKey,
+            monthTitle = Formatters::monthTitle,
+        )
+    }
+    val shownCount = remember(monthSections) { monthSections.sumOf { it.notes.size } }
+    val hasMore = shownCount < filtered.size
+    val nearFeedEnd by remember {
+        derivedStateOf {
+            val info = feedListState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
+        }
+    }
+    LaunchedEffect(nearFeedEnd, hasMore, state.filter, filtered.size, visibleLimit) {
+        if (nearFeedEnd && hasMore) {
+            visibleLimit = NoteFeed.nextLimit(visibleLimit, filtered.size)
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         // Everything inside this layer is sampled by the GlassUI chrome above.
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             AmbientBackground()
             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                val maxContentWidth = 312.dp
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -110,6 +161,7 @@ fun HomeScreen(
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     LazyColumn(
+                        state = feedListState,
                         modifier = Modifier.fillMaxSize().widthIn(max = 560.dp),
                         contentPadding = PaddingValues(top = 74.dp, bottom = 112.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -136,23 +188,46 @@ fun HomeScreen(
                                 FilterEmpty(filter = state.filter)
                             }
                         } else {
-                            val grouped = filtered.groupBy { Formatters.monthKey(it.createdAt) }
-                            grouped.forEach { (monthKey, notes) ->
-                                item(key = "month-$monthKey") {
-                                    MonthHeader(title = Formatters.monthTitle(notes.first().createdAt), count = notes.size)
+                            monthSections.forEach { section ->
+                                item(key = "month-${section.key}") {
+                                    MonthHeader(title = section.title, count = section.total)
                                 }
-                                items(notes, key = { it.id }) { note ->
+                                items(section.notes, key = { it.id }) { note ->
                                     HomeNoteCard(note = note, onClick = { viewModel.openDetail(note.id) })
                                 }
                             }
-                            item(key = "closing") {
-                                Text(
-                                    text = "愿每一个普通的日子，都有迹可循。",
-                                    style = TextStyleItalic,
-                                    color = colors.inkFaint,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
-                                )
+                            if (hasMore) {
+                                item(key = "load-more") {
+                                    LoadMoreFooter(
+                                        shown = shownCount,
+                                        total = filtered.size,
+                                        backdrop = backdrop,
+                                        onLoadMore = { visibleLimit = NoteFeed.nextLimit(visibleLimit, filtered.size) },
+                                    )
+                                }
+                            } else {
+                                item(key = "closing") {
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(
+                                            text = "愿每一个普通的日子，都有迹可循。",
+                                            style = TextStyleItalic,
+                                            color = colors.inkFaint,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                        if (filtered.size > NoteFeed.PAGE_SIZE) {
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                text = "已按月份归档 ${filtered.size} 篇",
+                                                style = ShoujiType.caption.copy(fontSize = 11.sp),
+                                                color = colors.inkFaint,
+                                                textAlign = TextAlign.Center,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -169,9 +244,11 @@ fun HomeScreen(
         HomeTopChrome(
             state = state,
             backdrop = backdrop,
+            filterOpen = showFilterMenu,
             onSearch = viewModel::openSearch,
             onSettings = viewModel::openSettings,
-            onOpenFilter = { showFilterSheet = true },
+            onOpenFilter = { showFilterMenu = !showFilterMenu },
+            onFilterBounds = { filterBounds = it },
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
@@ -195,18 +272,20 @@ fun HomeScreen(
             onAction = viewModel::onSnackbarAction,
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 82.dp, start = 18.dp, end = 18.dp),
         )
-    }
 
-    if (showFilterSheet) {
-        HomeFilterSheet(
-            selected = state.filter,
-            backdrop = backdrop,
-            onSelect = {
-                viewModel.setFilter(it)
-                showFilterSheet = false
-            },
-            onDismiss = { showFilterSheet = false },
-        )
+        filterBounds?.let { anchor ->
+            FilterCapsuleMenu(
+                visible = showFilterMenu,
+                selected = state.filter,
+                backdrop = backdrop,
+                anchor = anchor,
+                onSelect = {
+                    viewModel.setFilter(it)
+                    showFilterMenu = false
+                },
+                onDismiss = { showFilterMenu = false },
+            )
+        }
     }
 }
 
@@ -216,14 +295,21 @@ private val TextStyleItalic = ShoujiType.italic.copy(fontSize = 13.sp, lineHeigh
 private fun HomeTopChrome(
     state: ShoujiUiState,
     backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
+    filterOpen: Boolean,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     onOpenFilter: () -> Unit,
+    onFilterBounds: (Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = ShoujiTheme.colors
     val selectedFilter = state.filter
     val filterSelected = selectedFilter != HomeFilter.ALL
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (filterOpen) 180f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "filterChevron",
+    )
     Row(
         modifier
             .fillMaxWidth()
@@ -259,7 +345,8 @@ private fun HomeTopChrome(
                 interactive = true,
                 onClick = onOpenFilter,
                 onClickLabel = "筛选：${selectedFilter.label}",
-                modifier = Modifier.height(42.dp),
+                // Same 44dp height as every other capsule in the top row.
+                modifier = Modifier.height(44.dp).onGloballyPositioned { onFilterBounds(it.boundsInRoot()) },
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -278,7 +365,7 @@ private fun HomeTopChrome(
                         imageVector = ShoujiIcons.ChevronDown,
                         contentDescription = null,
                         tint = if (filterSelected) colors.onAccent else colors.glassInkSoft,
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(15.dp).graphicsLayer { rotationZ = chevronRotation },
                     )
                 }
             }
@@ -305,68 +392,175 @@ private fun HomeTopChrome(
 }
 
 @Composable
-private fun HomeFilterSheet(
+private fun FilterCapsuleMenu(
+    visible: Boolean,
     selected: HomeFilter,
     backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
+    anchor: Rect,
     onSelect: (HomeFilter) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = ShoujiTheme.colors
-    val accentInk = if (colors.isDark) colors.accent else colors.accent.ensureWhiteTextContrast()
-    GlassSheet(backdrop = backdrop, onDismiss = onDismiss) {
-        Text("此刻想看哪些手记？", style = ShoujiType.sectionTitle.copy(fontSize = 22.sp), color = colors.ink)
-        Spacer(Modifier.height(5.dp))
-        Text("只看你此刻想翻的那一部分，其余的都还在。", style = ShoujiType.bodySmall, color = colors.inkSoft)
-        Spacer(Modifier.height(14.dp))
-        HomeFilter.entries.forEach { filter ->
-            val isSelected = filter == selected
-            val (description, icon) = when (filter) {
-                HomeFilter.ALL -> "所有已经收进手记的片刻" to ShoujiIcons.Bookmark
-                HomeFilter.FAVORITES -> "点亮过小红心的手记" to ShoujiIcons.HeartFilled
-                HomeFilter.PHOTO -> "有照片陪你说话的手记" to ShoujiIcons.Image
-                HomeFilter.TEXT -> "至少写下一段文字的手记" to ShoujiIcons.Pencil
-            }
-            PressableRow(
-                onClick = { onSelect(filter) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 3.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (isSelected) colors.accent.copy(alpha = if (colors.isDark) 0.20f else 0.11f) else Color.Transparent)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(if (isSelected) colors.accent.copy(alpha = 0.18f) else colors.cardSoft.copy(alpha = 0.72f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(icon, null, tint = if (isSelected) accentInk else colors.inkSoft, modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.width(11.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        filter.label,
-                        style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp),
-                        color = if (isSelected) accentInk else colors.ink,
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
+    val marginPx = with(density) { 16.dp.toPx() }
+    val gapPx = with(density) { 8.dp.toPx() }
+    val itemHeight = 44.dp
+    val itemHeightPx = with(density) { itemHeight.toPx() }
+    val minMenuWidthPx = with(density) { 104.dp.toPx() }
+    val menuWidthPx = maxOf(anchor.width, minMenuWidthPx).coerceAtMost(screenWidthPx - marginPx * 2)
+    val menuX = (anchor.center.x - menuWidthPx / 2f).coerceIn(marginPx, screenWidthPx - marginPx - menuWidthPx)
+    val menuY = anchor.bottom + with(density) { 4.dp.toPx() }
+    val items = HomeFilter.entries
+    val scrimColor = colors.scrim.copy(alpha = if (colors.isDark) 0.34f else 0.20f)
+
+    BackHandler(enabled = visible, onBack = onDismiss)
+
+    // Anywhere outside the capsules closes the little menu.
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(160)),
+        exit = fadeOut(tween(140)),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(scrimColor)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                ),
+        )
+    }
+
+    Box(
+        Modifier
+            .offset { IntOffset(menuX.roundToInt(), menuY.roundToInt()) }
+            .width(with(density) { menuWidthPx.toDp() }),
+    ) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = EnterTransition.None,
+            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.86f, transformOrigin = TransformOrigin(0.5f, 0f)),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.forEachIndexed { index, filter ->
+                    FilterMenuCapsule(
+                        filter = filter,
+                        selected = filter == selected,
+                        index = index,
+                        itemHeight = itemHeight,
+                        // Every capsule starts at the pill's centre and springs down into place.
+                        originOffsetPx = -(anchor.height / 2f + gapPx + itemHeightPx / 2f + index * (itemHeightPx + gapPx)),
+                        backdrop = backdrop,
+                        onClick = { onSelect(filter) },
                     )
-                    Spacer(Modifier.height(2.dp))
-                    Text(description, style = ShoujiType.caption.copy(lineHeight = 17.sp), color = colors.ink.copy(alpha = 0.70f))
-                }
-                if (isSelected) {
-                    Box(
-                        Modifier.size(24.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(ShoujiIcons.Check, "已选择", tint = accentInk, modifier = Modifier.size(14.dp))
-                    }
-                } else {
-                    Icon(ShoujiIcons.ChevronRight, null, tint = colors.inkFaint, modifier = Modifier.size(17.dp))
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun FilterMenuCapsule(
+    filter: HomeFilter,
+    selected: Boolean,
+    index: Int,
+    itemHeight: androidx.compose.ui.unit.Dp,
+    originOffsetPx: Float,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    onClick: () -> Unit,
+) {
+    val colors = ShoujiTheme.colors
+    val progress = remember { Animatable(0f) }
+    val scale = remember { Animatable(0.45f) }
+    LaunchedEffect(Unit) {
+        delay(index * 45L)
+        coroutineScope {
+            launch {
+                progress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.42f, stiffness = 260f),
+                )
+            }
+            launch {
+                scale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.36f, stiffness = 380f),
+                )
+            }
+        }
+    }
+    val tint = if (selected) colors.accent.ensureWhiteTextContrast().copy(alpha = 0.94f) else null
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(itemHeight)
+            .graphicsLayer {
+                translationY = originOffsetPx * (1f - progress.value)
+                scaleX = scale.value
+                scaleY = scale.value
+                alpha = progress.value.coerceIn(0f, 1f)
+            },
+    ) {
+        GlassSurface(
+            backdrop = backdrop,
+            shape = CircleShape,
+            tint = tint,
+            strong = true,
+            interactive = true,
+            onClick = onClick,
+            onClickLabel = "筛选：${filter.label}",
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                if (selected) {
+                    Icon(ShoujiIcons.Check, null, tint = colors.onAccent, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(5.dp))
+                }
+                Text(
+                    text = filter.label,
+                    style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+                    color = if (selected) colors.onAccent else colors.glassInk,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadMoreFooter(
+    shown: Int,
+    total: Int,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
+    onLoadMore: () -> Unit,
+) {
+    val colors = ShoujiTheme.colors
+    Column(
+        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "已显示 $shown / $total 篇 · 按月份归档",
+            style = ShoujiType.caption,
+            color = colors.inkFaint,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(10.dp))
+        GlassPillButton(
+            text = "再看 ${minOf(NoteFeed.PAGE_SIZE, total - shown)} 篇",
+            icon = ShoujiIcons.ChevronDown,
+            onClick = onLoadMore,
+            backdrop = backdrop,
+            height = 44.dp,
+            horizontalPadding = 18.dp,
+            textStyle = ShoujiType.buttonSmall,
+        )
     }
 }
 

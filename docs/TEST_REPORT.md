@@ -1,8 +1,10 @@
-# 测试报告 · 手记 v1.0.0
+# 测试报告 · 手记 v1.0.0 → v1.0.1
 
 > 测试日期：2026‑12‑27（Asia/Shanghai）  
-> 结论：**通过**。13 / 13 单元测试通过，debug 与 release 均构建成功。release 包在 MuMu Android 15（API 35）上完成冷启动、首页、搜索/筛选、详情、编辑、发布、草稿、删除撤销、主题、定位、备份导出/导入/清空恢复等全套验证；并追加在官方 **Android 17.2（API 37.2）Google APIs x86_64 系统镜像 + Android Emulator 37.4.5** 上复核冷启动、玻璃/顶纱、导入、权限弹窗与重启持久化。  
+> 结论：**通过**。上一轮发布验证 13 / 13 单元测试通过（修复轮已更新为 20 / 20，见第 7 节），debug 与 release 均构建成功。release 包在 MuMu Android 15（API 35）上完成冷启动、首页、搜索/筛选、详情、编辑、发布、草稿、删除撤销、主题、定位、备份导出/导入/清空恢复等全套验证；并追加在官方 **Android 17.2（API 37.2）Google APIs x86_64 系统镜像 + Android Emulator 37.4.5** 上复核冷启动、玻璃/顶纱、导入、权限弹窗与重启持久化。  
 > 重要边界：**MuMu 6.8.23.0 没有 Android 17 环境**（本机两实例均为 Android 15.0；CLI 升级到 17 返回不支持；官网当前最高 Android 15）。Android 17 运行验证改用 Google 官方 Android 17.2 模拟器；未覆盖项见文末，包括 Android 17 真机、API 37 模拟器 GNSS 地名解析等。
+>
+> **2026-12-27 修复轮（见文末第 7 节）**：20 / 20 单测通过；标题提炼、输入法避让、首页筛选胶囊与分页归档修复在 MuMu Android 15 回归通过；该修复已随 v1.0.1 发布（GitHub Actions 自动构建 / 签名 / 发布）。本地回归构建为 `dist/手记-v1.0.0-fix-20261227.apk`（SHA‑256 `18cd37e7…4396b`，未上传 Release）。第 1–6 节保留上一轮发布验证记录。
 
 ## 1. 环境与产物
 
@@ -255,7 +257,7 @@
 ## 6. 回归清单（下次改动后建议重跑）
 
 ```text
-□ ./gradlew :app:testDebugUnitTest  (13/13)
+□ ./gradlew :app:testDebugUnitTest  (20/20)
 □ :app:assembleRelease 成功、APK ≤ ~3MB、apksigner verify 通过
 □ 安装覆盖后原有数据保留；冷启动空状态与 4 篇示例两种状态
 □ 首页顶部单行；滚动内容穿过滤镜；胶囊/CTA 边缘像素无纯白线
@@ -266,8 +268,49 @@
 □ 导出 → 校验 ZIP → 清空 → 导入恢复 → 重启仍在；重复导入跳过
 □ 代理设为 127.0.0.1:9 仍能解析地名；恢复代理；简体地名
 □ 深色/浅色切换；release logcat 无 FATAL EXCEPTION
+□ 标题反例（整句 / 连词开头 / 无情绪线索）；弹窗与搜索页在可见键盘下不被遮挡
+□ 顶部筛选胶囊展开动画；首页 20+ 篇分页自动加载与按月归档
 ```
+
+## 7. 2026-12-27 修复轮（标题 / 输入法 / 首页）
+
+> 环境：MuMu 6.8.23.0，Android 15（API 35），1080 × 1920 / 480 dpi；release 修复包（2.82 MB，R8；`app/build/outputs/apk/release/app-release.apk`，已复制为 `dist/手记-v1.0.0-fix-20261227.apk`，SHA‑256 `18cd37e7db165566a55c62329ba2636d2299876f210cd43028d93a0da934396b`）覆盖安装到原有 `com.shouji.notes`（保留 4 篇示例手记）；debug 修复包用于 53 篇分页数据。输入法：ADBKeyboard 注入中文；遮挡复现与验证临时使用开源可见键盘 Unexpected Keyboard（验证后卸载并恢复 ADBKeyboard 为默认、`show_ime_with_hard_keyboard=0`）。MuMu 自带搜狗输入法本实例 `Requested h=0`，无法用于遮挡复现。
+
+### 7.1 修复内容
+
+| 问题 | 根因 | 修复 |
+| --- | --- | --- |
+| 智能标题莫名其妙、常像整句 | 标题候选把正文分句原样当标题；原句与清理句同时参赛，原句因长度更接近 8 字反超；开头连词 / 时间词 / 口头语未清理；修饰词扫描会跨标点或把动词短语当修饰词；没有情绪线索时因优先级恒选「治愈」 | 分句清理改为循环剥离口头语 / 连词 / 时间词 / 人称伴语并去语气词；去掉原始整句候选；收敛「X好Y → Y的X」「第一次尝试 → 第一次」「V了 + 数量 → V + 数量」「V了很久的 → V」等句式；修饰词仅接受「……的」前 1–4 字或单字形容词 /「……色」；新增地点 / 时段 / 轻量活动组合与短句直用；情绪无线索时默认「日常」，补齐「好烦 / 难受 / 受不了」等感怀线索 |
+| 改标题弹窗被输入法挡住 | 所有弹窗是页面内自绘 `GlassSheet`，只处理了导航栏 inset，没有处理 IME；edge-to-edge 下 `adjustResize` 不缩放窗口 | `GlassSheet` 统一 `.imePadding()` 跟随键盘；`BoxWithConstraints` 限制最大高度，内容可滚动；面板内空白处吞掉点击避免误触遮罩；打开面板先 `clearFocus()` 收起旧键盘；`TitleEditSheet` 增加 `BringIntoViewRequester` 保证输入框可见。一处修复覆盖更多 / 删除 / 清空 / 退出 / 许可 / 标题编辑等全部底部面板 |
+| 搜索页、退出确认等键盘遮挡 | 搜索页列表与 Snackbar 无 `imePadding`；退出确认在键盘仍打开时弹出 | 搜索页内容区与 Snackbar 增加 `imePadding`；搜索点结果离开组合后键盘自动收起（实测 `mInputShown=false`）；退出确认因 `GlassSheet` 先清焦点，键盘自动收起 |
+| 顶部「全部」胶囊略小 | 筛选胶囊高度 42dp，其余 44dp | 改为 44dp |
+| 筛选点击弹底部大面板 | 原 `HomeFilterSheet` 使用 `GlassSheet` | 改为 `FilterCapsuleMenu`：测量筛选胶囊 `boundsInRoot`，在其下方按相同宽度（≥104dp）竖排 4 个等宽 44dp 胶囊、间距 8dp；每项从胶囊中心依次延迟 45ms，以 spring（阻尼比 0.42 / 0.36）落下并有轻微回弹；遮罩 / 返回收起，箭头 180° 弹性旋转，选中项强调色填充 |
+| 手记多了没有分页、日期归档不明 | 首页一次把全部筛选结果分组进列表，只按月份分组无分页 | 新增纯 JVM `NoteFeed`：每页 20 篇，按月分组并带整月总篇数；滑近列表末尾（最后 3 项）自动加载下一页，底部同时提供「再看 x 篇」按钮与「已显示 x / y 篇 · 按月份归档」；全部加载后显示「已按月份归档 N 篇」；切换筛选重置到第一页 |
+
+### 7.2 回归结果（MuMu Android 15）
+
+| # | 检查项 | 结果 | 证据 / 备注 |
+| --- | --- | --- | --- |
+| R1 | 单测：`NoteIntelligenceTest` 18 + `NoteFeedTest` 2 | PASS | `20 tests, 0 failures`（`app/build/test-results/testDebugUnitTest/`） |
+| R2 | release / debug 构建 | PASS | `:app:assembleRelease` 成功，R8 + 资源压缩 2.82 MB；debug 43 MB |
+| R3 | 标题：正文「清晨爬到半山腰，雾气还没散…」 | PASS | 实时卡片「清晨的雾气」（旧算法「清晨爬到半山腰」）；`fix-20261227/07_composer_live_title.png` |
+| R4 | 标题：正文「今天天气好热，空调坏了…」 | PASS | 「好热的天气」（旧算法「整个人都快化了」）；ADBKeyboard 注入后 UI dump |
+| R5 | 标题：成稿预览 / 详情说明行、手改标题保存、用回智能标题 | PASS | 详情说明行显示新算法拟出的「下班路上的粉橘色晚霞」；改「我的晚霞」保存成功；重新打开按钮为「用回智能标题」，点击恢复「清晨的雾气」 |
+| R6 | 改标题面板 + 键盘（成稿预览） | PASS | 面板整体位于键盘上方（面板底 ≈ y1055，键盘顶 ≈ y1065），说明 / 输入框 / 计数 / 两按钮全部可见；`fix-20261227/09_title_sheet_preview_ime.png` |
+| R7 | 改标题面板 + 键盘（已发布详情） | PASS | 同上；`fix-20261227/03_title_sheet_above_ime.png`（release） |
+| R8 | 手改标题输入并保存 / 用回智能标题 | PASS | 输入「我的晚霞」→ 保存 → 标题变「我的晚霞」；重新打开面板按钮为「用回智能标题」；点击后恢复「清晨的雾气」 |
+| R9 | 编辑中键盘打开时点返回 | PASS | 退出确认面板完整显示，键盘自动收起（`mInputShown=false`）；`fix-20261227/08_exit_prompt_ime_hidden.png` |
+| R10 | 搜索页键盘避让 | PASS | 结果区收缩，滚到末条结果完整位于键盘上方；键盘保持打开可继续浏览；`fix-20261227/04_search_above_ime.png` |
+| R11 | 搜索点结果进入详情 | PASS | 详情正常打开，键盘收起（`mInputShown=false`） |
+| R12 | 顶部胶囊等高 | PASS | 品牌 44dp、筛选 44dp（原 42dp）、搜索 / 设置 44dp；`fix-20261227/01_home_month_archive.png` |
+| R13 | 筛选胶囊展开动画与交互 | PASS | 帧序列见 `reference/fix2/filter_menu_*.png`：从胶囊中心依次落入、回弹；列表项中心间隔 156px = 44dp + 8dp；点「有图」筛选生效并收起，点遮罩 / 返回收起，重新打开正常；`fix-20261227/02_filter_capsule_menu.png` |
+| R14 | 首页 53 篇分页与月份归档 | PASS | 首页首屏显示「2026年十二月 25 篇」；滚动逐页自动加载 20 → 40 → 53，跨 11 / 10 月分组，底部「已按月份归档 53 篇」；`fix-20261227/05_home_paged_first_page.png`、`06_home_archive_end.png` |
+| R15 | 底部面板回归（更多 / 退出 / 标题） | PASS | 样式、圆角、背景采样与修复前一致；面板正文区域点击不再误关面板 |
+| R16 | 崩溃检查 | PASS | 全流程 `logcat` 未出现应用 `FATAL EXCEPTION`（仅 uiautomator 进程自身收尾日志） |
+| R17 | 测试环境恢复 | PASS | 卸载临时输入法 Unexpected Keyboard；默认输入法恢复 `ADBKeyboard`；`show_ime_with_hard_keyboard=0`；清空 debug 包内 53 篇测试数据；release 包原有 4 篇示例数据保留 |
+
+> 未覆盖：系统字体 200% / 横屏 / 平板 / 折叠屏下的面板滚动；仅验证 1080 × 1920 竖屏默认字号。键盘高度按 MuMu 上可见测试 IME 实测（约 850 px），其它输入法高度不同但均由 insets 驱动。
 
 ---
 
-*本报告依据实际执行记录整理；若需原始证据，见 `reference/build_final5.log`、`reference/notes_after_*.json`、`reference/screens/` 与 [`docs/screenshots/`](screenshots/)。*
+*本报告依据实际执行记录整理；若需原始证据，见 `reference/build_final5.log`、`reference/notes_after_*.json`、`reference/screens/` 与 [`docs/screenshots/`](screenshots/)；修复轮另见 `reference/fix2/`。*

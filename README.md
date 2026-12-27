@@ -3,7 +3,7 @@
 > 一款纯本地、端侧智能、以 [GlassUI](https://github.com/Genlue/GlassUI) 安卓端液态玻璃为视觉核心的手记 App。  
 > 照片 + 随手写几句，手记替你拟题、读懂情绪、取色并选好版式。
 
-仓库：<https://github.com/Genlue/shouji> · 发布页：[Release v1.0.0](https://github.com/Genlue/shouji/releases/tag/v1.0.0)
+仓库：<https://github.com/Genlue/shouji> · 发布页：[Release v1.0.1](https://github.com/Genlue/shouji/releases/tag/v1.0.1)
 
 <p>
   <img src="docs/screenshots/01_home.png" width="30%" alt="首页">
@@ -14,22 +14,36 @@
 | 项目 | 值 |
 | --- | --- |
 | 应用名 / 包名 | 手记 / `com.shouji.notes`（debug 为 `com.shouji.notes.debug`） |
-| 版本 | v1.0.0（versionCode 1） |
+| 版本 | v1.0.1（versionCode 2） |
 | 编译 / 目标 SDK | Android 17：compileSdk **37.2**，targetSdk **37** |
 | 最低系统 | Android 13（API 33，GlassUI 模糊管线要求的底线） |
 | 实测环境 | MuMu 6.8.23.0，**Android 15 / API 35**（主手工测试）；Google Android Emulator 37.4.5，**Android 17.2 / API 37**（release 复核），均 1080 × 1920 |
-| 安装包 | [**shouji-v1.0.0.apk**](https://github.com/Genlue/shouji/releases/download/v1.0.0/shouji-v1.0.0.apk)（release，2.7 MB，R8 + 资源压缩） |
-| 源码 | 本仓库 `main` 分支（tag `v1.0.0`）；Release 页面的 **Source code (zip)** 为 GitHub 自动生成，已包含 `glassui-maven/`、图标脚本、文档与 Android 17.2 复核截图 |
-| 校验值 | [`SHA256SUMS.txt`](https://github.com/Genlue/shouji/releases/download/v1.0.0/SHA256SUMS.txt)（APK / 示例备份） |
-| 示例备份 | [`shouji-demo-backup.zip`](https://github.com/Genlue/shouji/releases/download/v1.0.0/shouji-demo-backup.zip)（4 篇 · 4 种版式 · 5 张照片；仓库内也有 [`samples/shouji-demo-backup.zip`](samples/shouji-demo-backup.zip)） |
+| 安装包 | [**shouji-v1.0.1.apk**](https://github.com/Genlue/shouji/releases/download/v1.0.1/shouji-v1.0.1.apk)（release，2.8 MB，R8 + 资源压缩，GitHub Actions 自动构建） |
+| 源码 | 本仓库 `main` 分支（tag `v1.0.1`）；Release 页面的 **Source code (zip)** 为 GitHub 自动生成，已包含 `glassui-maven/`、图标脚本、文档与 Android 17.2 复核截图 |
+| 校验值 | [`SHA256SUMS.txt`](https://github.com/Genlue/shouji/releases/download/v1.0.1/SHA256SUMS.txt)（APK / 示例备份） |
+| 示例备份 | [`shouji-demo-backup.zip`](https://github.com/Genlue/shouji/releases/download/v1.0.1/shouji-demo-backup.zip)（4 篇 · 4 种版式 · 5 张照片；仓库内也有 [`samples/shouji-demo-backup.zip`](samples/shouji-demo-backup.zip)） |
 
 > **关于 Android 17**：应用使用 Android 17 的 SDK（API 37.2）编译、targetSdk 37。**MuMu 模拟器目前没有 Android 17 环境**——本机 MuMu 6.8.23.0 的两个实例均为 Android 15.0；`MuMuManager.exe upgrade --vmindex 0 --android_version 17` 返回 `unsupported upgrade target Android version: 17`（errcode 60018），官网也仍以 Android 15 为最新镜像。因此除 MuMu Android 15 全套手工测试外，另安装了官方 **Android 17.2（API 37.2）Google APIs x86_64 系统镜像**，在 Android Emulator 上安装同一份 release APK 复核：冷启动、首页、滚动时金字塔模糊与玻璃胶囊、详情、更多/筛选玻璃面板、系统文件选择器导入示例备份（4 篇 / 5 张照片）、定位权限弹窗、杀进程重启后数据保留均通过（截图见 [Android 17.2 复核截图](docs/screenshots/android17/README.md)）。定位地名解析在 API 37 模拟器上因 GNSS 注入未取得 fix，仍以 MuMu Android 15 的实测为准。
+
+### 2026-12-27 修复更新（标题 · 输入法 · 首页）
+
+- **智能标题更像标题**：不再把「今天早上挤地铁上班」「但是空气好清新」这类整句直接当标题；先去掉口头语、时间词、连词和语气词，再把「空气好清新 → 清新的空气」「第一次尝试做… → 第一次做…」等句式收敛，然后用主体词 / 地点 / 修饰 / 文本里的时段 / 活动组合拟题（如「清晨的雾气」「窗台的多肉」「海边的明信片」「周末爬山」）。「好累」「下雨了」「晚安」这类短句直接用原句；没有文字线索也没有照片时默认「日常」，不再被排序误判成「治愈」。
+- **输入法不再挡住弹窗**：`GlassSheet` 统一按 IME insets 上移，可用高度不足时内部滚动；改标题面板（成稿预览 / 详情页）自动聚焦并保证输入框可见；打开任意底部面板会先收起旧键盘；搜索页结果区与 Snackbar 跟随键盘，从搜索进入详情自动收键盘。
+- **首页筛选胶囊**：点「全部 / 收藏 / 有图 / 文字」不再弹底部大面板，而是从顶部胶囊向下弹性「分裂」出 4 个等宽胶囊（依次弹簧落入、轻微回弹；遮罩 / 返回收起）；筛选胶囊与品牌、搜索、设置统一为 44dp 高。
+- **分页与日期归档**：首页继续按月份归档（月标题显示整月总篇数），每页 20 篇，滑近底部自动加载，也可点「再看 20 篇」；底部显示「已显示 x / y 篇 · 按月份归档」，全部加载后显示「已按月份归档 N 篇」；切换筛选自动回到第一页。
+- **验证**：20 / 20 单测通过；MuMu Android 15 上用新 release 构建回归通过，截图见 [修复回归截图](docs/screenshots/fix-20261227/README.md)，详细用例见 [测试报告](docs/TEST_REPORT.md) 第 7 节。已随 v1.0.1 交由 GitHub Actions 自动构建并发布：[Release v1.0.1](https://github.com/Genlue/shouji/releases/tag/v1.0.1)（`shouji-v1.0.1.apk`、`SHA256SUMS.txt`、`shouji-demo-backup.zip`）。
+
+<p>
+  <img src="docs/screenshots/fix-20261227/02_filter_capsule_menu.png" width="30%" alt="筛选胶囊向下展开">
+  <img src="docs/screenshots/fix-20261227/03_title_sheet_above_ime.png" width="30%" alt="改标题面板随输入法上移">
+  <img src="docs/screenshots/fix-20261227/06_home_archive_end.png" width="30%" alt="按月归档与分页">
+</p>
 
 ---
 
 ## 立即体验
 
-1. 从 [Release v1.0.0](https://github.com/Genlue/shouji/releases/tag/v1.0.0) 下载 `shouji-v1.0.0.apk` 后安装：`adb install -r shouji-v1.0.0.apk`（也可在 Android 设备上直接点击 APK 安装）。
+1. 从 [Release v1.0.1](https://github.com/Genlue/shouji/releases/tag/v1.0.1) 下载 `shouji-v1.0.1.apk` 后安装：`adb install -r shouji-v1.0.1.apk`（也可在 Android 设备上直接点击 APK 安装）。
 2. 首次启动是空状态，可以直接点 **写手记**。
 3. 想先看排好版的示例：把 Release 里的 `shouji-demo-backup.zip`（或仓库中的 `samples/shouji-demo-backup.zip`）放进手机的 `Download` 文件夹，打开 **设置与数据 → 导入手记备份** 选中它。示例包含 4 篇手记，正好覆盖四种版式：
    - **杂志感**：[`13_detail_magazine.png`](docs/screenshots/13_detail_magazine.png) · 晚霞
@@ -54,12 +68,13 @@
 
 ### 找得到
 - 全文搜索（标题、正文、标签、地名），高亮关键词片段；空结果会给出温和提示。
-- 四种筛选：全部 / 收藏 / 有图 / 文字，放在底部液态玻璃面板里；筛选状态清楚显示在顶部胶囊。
+- 四种筛选：全部 / 收藏 / 有图 / 文字；点顶部筛选胶囊向下展开一列等宽玻璃胶囊（弹簧落入、依次回弹），选中态与当前筛选清楚显示在顶部胶囊。
+- 时间归档与分页：首页按月份归档，月份标题带整月总篇数；每页 20 篇，滑近底部自动加载，也可手动「再看 20 篇」；全部加载后显示「已按月份归档 N 篇」。
 - 收藏一键点亮；删除进入 8 秒宽限 Snackbar，点「撤销」原样找回（含照片与排版）。
 
 ### 液态玻璃，而不是半透明白卡片
 - 悬浮胶囊、圆形图标按钮、主按钮、输入搜索条全部由 **GlassUI 的 `glassEffect`** 绘制：真实 backdrop 采样、GPU 模糊、1.5× 鲜活度、SDF 边缘折射、按压缩放。
-- 底部菜单、筛选、标题编辑、删除确认、清空确认等面板使用 **GlassUI 的 `glassPanel`**：`GlassMaterial(blur = 11dp, SrcOver 纸色层)` + `GlassShape(smoothing = 0.7)`，采样背后页面，而不是叠一层假透明 PNG。
+- 底部菜单（更多、标题编辑、删除 / 清空 / 退出确认、许可）使用 **GlassUI 的 `glassPanel`**：`GlassMaterial(blur = 11dp, SrcOver 纸色层)` + `GlassShape(smoothing = 0.7)`，采样背后页面，而不是叠一层假透明 PNG；筛选是顶部胶囊展开的一列独立玻璃胶囊。
 - 首页、编辑、预览、详情、搜索、设置顶部有 **五级高斯金字塔纱幕**（32 / 18 / 8 / 2 / 0 dp 的 Blur + `BlendMode.Plus` 叠加，再压一层淡纸色 scrim）。这是从 GlassUI 的 `LiquidTopBlur` 移植的同一套思路，滚动时能看见内容在胶囊背后被渐次模糊、提亮。
 - 阴影是自绘的 8 dp 轻柔环境影，不放进会被裁切的玻璃 layer 里；浅色与深色都保持克制，没有矩形截断。
 - 细节见 [设计说明](docs/DESIGN.md)。
@@ -83,7 +98,7 @@
 - 深色 / 浅色 / 跟随系统，选择持久化；深色不是简单反色，而是暖墨纸底 + 暗色液态玻璃。
 - 全屏大图查看：双指缩放、拖动、双击复位、左右切换、计数；加载时不再漏出占位渐变。
 - 动态取色贯穿四套版式；填充按钮与标签会按 WCAG AA 自动压深同色系（保持色相，不改变玻璃光学）。
-- 中文界面、系统 `return / 返回`、`Soft keyboard` 适配、边到边。
+- 中文界面、系统 `return / 返回`、边到边；所有底部面板、搜索页与编辑页都按输入法 insets 避让（面板在键盘上方弹出，空间不足时内部滚动）。
 
 ---
 
@@ -123,7 +138,7 @@
 - **状态**：`ShoujiViewModel` + 不可变 `UiState`，Compose Navigation 状态机（Home / Composer / Preview / Detail / Search / Settings），`StateFlow` 驱动。
 - **持久化**：kotlinx.serialization JSON + 原子文件写；偏好设置用 SharedPreferences；无数据库、无账号、无分析 SDK、无广告 SDK。
 - **液态玻璃**：[`glassui-maven/`](glassui-maven/) 是自包含的本地 Maven 仓，包含 `miuix-glass`、`miuix-blur`、`miuix-material`、`miuix-ui` 的 `0.9.5-07186eb-SNAPSHOT` Android 工件（由 Genlue/GlassUI 的 `android-overlay` 发布而来，详见 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md)）。
-- **测试**：`kotlin.test` + JUnit4，13 个纯 JVM 单测覆盖标题/情绪/标签/取色/版式/文本归整；手工测试记录 60+ 项见 [测试报告](docs/TEST_REPORT.md)。
+- **测试**：`kotlin.test` + JUnit4，20 个纯 JVM 单测覆盖标题/情绪/标签/取色/版式/文本归整，以及首页分页与按月归档；手工测试记录见 [测试报告](docs/TEST_REPORT.md)。
 
 ```
 app/src/main/kotlin/com/shouji/notes/
@@ -131,6 +146,7 @@ app/src/main/kotlin/com/shouji/notes/
 ├─ ShoujiViewModel.kt                    # 所有状态与意图：编辑、草稿、发布、撤销、备份、定位
 ├─ core/Models.kt                        # Note / NoteImage / Insight / 布局与色板
 ├─ core/NoteIntelligence.kt              # 端侧「智能」：标题、情绪、标签、取色、版式
+├─ core/NoteFeed.kt                       # 首页分页 + 按月归档的纯逻辑
 ├─ data/NoteRepository.kt                # 原子 JSON 存储 + 主题偏好
 ├─ data/ImageProcessor.kt                # 解码/旋转/缩放/JPEG、缩略图、亮度/饱和度/色温/焦点/调色板
 ├─ data/BackupManager.kt                 # .shouji.zip 导出与校验型合并导入
@@ -143,7 +159,8 @@ app/src/main/kotlin/com/shouji/notes/
 │  ├─ NoteArtwork.kt                     # 四种版式的精排渲染 + 定位行
 │  ├─ SmartImage.kt / AmbientBackground.kt / ShoujiIcons.kt
 └─ ui/screens/                           # Home / Composer / Detail / Search / Settings
-app/src/test/kotlin/…/NoteIntelligenceTest.kt   # 13 个端侧智能单测
+app/src/test/kotlin/…/NoteIntelligenceTest.kt   # 18 个端侧智能单测
+app/src/test/kotlin/…/NoteFeedTest.kt          # 2 个分页 / 归档单测
 tools/                                   # make_icons.py、ui.py 等开发/测试脚本（不进 APK）
 design/                                  # 用户提供的源图标、各形态图标与预览
 samples/                                 # 示例照片、示例备份、真实导出备份
@@ -156,8 +173,8 @@ reference/                               # 开发过程材料：GlassUI 参考�
 ### 端侧智能怎么工作
 `NoteIntelligence.analyze()` 是一个确定性的、可解释的中文写作 + 图像特征启发式引擎：
 1. **归一化**：去多余空行，识别显式 `#标签`，保留原文不改写。
-2. **情绪**：按线索词加权（如「什么也不做 / 发呆 / 刚刚好」→ 松弛，「晚霞 / 风也软软 / 没那么糟」→ 治愈），并受照片亮度/冷暖/饱和度影响；没有明显线索时用当天时段与色彩给一个温和的默认值。
-3. **标题**：从正文抽取主体词、动作词与时间/场景词，构造候选并评分（如 `sunset → 下班路上的粉橘色晚霞`，`cozy → 什么也不做的午后`）；图片多于文字时从画面意象拟题；文字很少时有安全的话题标题；旧手记只要今天，不会多出「今天」。
+2. **情绪**：按线索词加权（如「什么也不做 / 发呆 / 刚刚好」→ 松弛，「晚霞 / 风也软软 / 没那么糟」→ 治愈，「好烦 / 难受 / 受不了」→ 感怀），并受照片亮度/冷暖/饱和度影响；有照片时用色彩补足，两者都没有线索时默认「日常」，不会因为优先级排序被误判成「治愈」。
+3. **标题**：先清理口语句子（去掉「今天 / 但是 / 感觉 / 终于 / 希望…」等开头与语气词），再收敛句式（「空气好清新 → 清新的空气」「第一次尝试做… → 第一次做…」「看了一场电影 → 看一场电影」），然后用主体词、地点、修饰词、文本里的时段（清晨 / 深夜 / 午后…）与轻量活动组合拟题（如「下班路上的粉橘色晚霞」「清晨的雾气」「窗台的多肉」「海边的明信片」「周末爬山」）；没有主体可组合时才用清理后的短句；「好累」「下雨了」「晚安」等短句直接以原句为题，纯语气词回退到按心情 / 时段的兜底标题。
 4. **标签**：最多 3 个，显式 #标签 优先，再从主体词与图片意象补足。
 5. **配色**：从照片的主色/氛围光 + 情绪基色落到 10 个纸感强调色之一（晚霞橘、蜂蜜金、陶土棕、玫瑰茶、鼠尾草、松石青、海盐蓝、暮山蓝、鸢尾紫、墨石灰）；没照片时用情绪色。
 6. **版式**：照片数量、纵向/横向、明暗与冷暖、文字长度、情绪共同决定推荐——多张暖调高饱和照片 → 手账拼贴；横图、文字多、情绪安静 / 晚霞 → 杂志感；竖图或单张氛围照 + 中短文字 → 明信片；纯文字或文字为主 → 留白札记。用户随时可以轮换并保存。
@@ -169,7 +186,7 @@ reference/                               # 开发过程材料：GlassUI 参考�
 - 导出：`backup.json` + `images/{id}.jpg`（ZIP，UTF-8）。
   ```json
   {
-    "format": "shouji-backup", "version": 1, "exportedAt": 1798348800000, "appVersion": "1.0.0",
+    "format": "shouji-backup", "version": 1, "exportedAt": 1798348800000, "appVersion": "1.0.1",
     "notes": [{
       "id": "…", "createdAt": 1798348800000, "updatedAt": 1798348800000,
       "title": "清晨的山雾", "body": "…", "layout": "POSTCARD",
@@ -210,15 +227,23 @@ $env:JAVA_HOME = "C:\path\to\jdk-21"
       org.gradle.wrapper.GradleWrapperMain :app:assembleRelease --console=plain
   ```
   `gradle.properties` 中的 `android.overridePathCheck=true` 就是为此类路径准备的；正常路径下保留也无害。
-- release 目前用 Android 调试证书签名，便于直接安装验收；上架请修改 `app/build.gradle.kts` 的 `signingConfigs`。
+- release 使用 Android 证书签名：本地回退到本机 debug key；GitHub Actions 通过 Secrets 注入与 v1.0.0 相同的 keystore，保证覆盖升级兼容。上架请更换为自己的发布签名。
 - `local.properties` 是本机路径，不随源码包分发；请按上面的方式新建。
+
+### 自动发布（GitHub Actions）
+
+- 推送形如 `v1.0.1` 的 tag 会触发 [`.github/workflows/release.yml`](.github/workflows/release.yml)：JDK 21 + SDK Platform 37.2 + build-tools 37.0.0 → 20 个单测 → `assembleRelease` → `apksigner` 校验 → 上传 `shouji-v<tag>.apk`、`SHA256SUMS.txt`、`shouji-demo-backup.zip` 并创建 / 更新 GitHub Release（设为 latest）。
+- 手动 `workflow_dispatch` 只构建并上传 Actions artifact，不创建 Release，方便先试跑；tag 与 `versionName` 不一致会直接失败。
+- 签名 Secrets：`SHOUJI_KEYSTORE_B64`（与 v1.0.0 相同的 debug 证书 keystore，base64）、`SHOUJI_KEYSTORE_PASSWORD`、`SHOUJI_KEY_ALIAS`、`SHOUJI_KEY_PASSWORD`；缺失时回退到 runner 默认 debug key（仅适合试跑，不保证覆盖升级）。
 
 ---
 
 ## 验证摘要
 
-- **单测**：`NoteIntelligenceTest` 13 / 13 通过（0 失败、0 跳过）。
-- **构建**：debug、release（R8 + 资源压缩，2.7 MB）均成功；release 包在模拟器上冷启动并完成首页、导入、定位、编辑、预览、导出等验证。
+- **单测**：`NoteIntelligenceTest` 18 + `NoteFeedTest` 2，共 20 / 20 通过（0 失败、0 跳过）。
+- **2026-12-27 修复轮**：MuMu Android 15 上对 release 构建验证了新标题（「清晨的雾气」「好热的天气」）、改标题面板随 IME 上移（成稿预览与详情页）、手动标题保存 / 用回智能标题、搜索列表与 Snackbar 避让、退出确认前自动收键盘、筛选胶囊弹性展开，以及 53 篇测试数据的分页加载与按月归档；证据见 [修复回归截图](docs/screenshots/fix-20261227/README.md) 与测试报告第 7 节。v1.0.1 由 tag `v1.0.1` 触发 GitHub Actions 自动构建、签名校验并发布。
+- **构建**：debug、release（R8 + 资源压缩，约 2.8 MB）均成功；release 包在模拟器上冷启动并完成首页、导入、定位、编辑、预览、导出等验证。v1.0.1 的正式发布包由 GitHub Actions 构建（单测 → assembleRelease → apksigner → GitHub Release），证书 SHA-256 与 v1.0.0 相同（`65f6ac…2c94`），可直接覆盖安装。
+- **自动发布**：[`.github/workflows/release.yml`](.github/workflows/release.yml) 在 `v*` tag 上自动发布，`workflow_dispatch` 可先试跑构建并下载 Actions artifact；本次 v1.0.1 走的就是该工作流。
 - **Android 17.2 / API 37 复核**：官方 Android 17.2 Google APIs x86_64 镜像 + Android Emulator 37.4.5（WHPX）；release 冷启动、玻璃/顶纱、4 篇示例导入、定位权限弹窗、重启持久化均通过。MuMu 6.8.23.0 官方最高 Android 15，无法建立 Android 17 实例；已通过 CLI 与官网核实并记录在测试报告。
 - **定位**：权限弹窗 → 允许 → 得到 `大连市 · 长海县`（最终版 `localityLanguage=zh-Hans`）；系统代理设为 `127.0.0.1:9` 后仍成功，证明 `Proxy.NO_PROXY` 生效。
 - **备份**：导出 4 篇/5 图 → 归档 672 KB，解包含 4 篇完整手记；重复导入跳过 4 篇；清空（notes.json 为空、images 目录清空）后从备份恢复，冷启动后仍在。

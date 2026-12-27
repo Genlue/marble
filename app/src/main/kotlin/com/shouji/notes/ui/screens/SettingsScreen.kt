@@ -133,7 +133,7 @@ fun SettingsScreen(
                     }
                     item {
                         Text(
-                            "手记 1.0.0  ·  纯本地存储 · 位置按需获取",
+                            "手记 1.0.1  ·  纯本地存储 · 位置按需获取",
                             style = ShoujiType.caption.copy(letterSpacing = 0.5.sp),
                             color = colors.inkFaint,
                             textAlign = TextAlign.Center,
@@ -405,7 +405,7 @@ private fun AboutCard(onShowLicenses: () -> Unit) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text("手记", style = ShoujiType.sectionTitle.copy(fontSize = 23.sp, fontWeight = FontWeight.Bold), color = colors.ink)
                     Spacer(Modifier.width(7.dp))
-                    Text("v1.0.0", style = ShoujiType.caption.copy(letterSpacing = 0.6.sp), color = colors.inkFaint, modifier = Modifier.padding(bottom = 3.dp))
+                    Text("v1.0.1", style = ShoujiType.caption.copy(letterSpacing = 0.6.sp), color = colors.inkFaint, modifier = Modifier.padding(bottom = 3.dp))
                 }
                 Spacer(Modifier.height(3.dp))
                 Text("把日子，记成故事。", style = ShoujiType.italic.copy(fontSize = 14.sp), color = colors.inkSoft)
