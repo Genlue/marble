@@ -100,7 +100,7 @@ private fun LaunchVeil() {
             Spacer(Modifier.height(18.dp))
             Text("手记", style = ShoujiType.pageTitle.copy(fontSize = 28.sp, fontWeight = FontWeight.Bold), color = colors.ink)
             Spacer(Modifier.height(5.dp))
-            Text("把日子，记成故事。", style = ShoujiType.italic.copy(fontSize = 14.sp), color = colors.inkSoft)
+            Text("随手记一下。", style = ShoujiType.italic.copy(fontSize = 14.sp), color = colors.inkSoft)
         }
     }
 }

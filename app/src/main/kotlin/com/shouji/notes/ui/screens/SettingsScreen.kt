@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,20 +40,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shouji.notes.BusyKind
 import com.shouji.notes.R
 import com.shouji.notes.ShoujiUiState
 import com.shouji.notes.ShoujiViewModel
+import com.shouji.notes.core.UpdateRelease
+import com.shouji.notes.core.UpdateState
 import com.shouji.notes.data.ThemeMode
 import com.shouji.notes.ui.components.AmbientBackground
 import com.shouji.notes.ui.components.ConfirmSheet
 import com.shouji.notes.ui.components.GlassBusyOverlay
 import com.shouji.notes.ui.components.GlassIconButton
+import com.shouji.notes.ui.components.GlassPillButton
 import com.shouji.notes.ui.components.GlassSheet
 import com.shouji.notes.ui.components.GlassSurface
 import com.shouji.notes.ui.components.PressableRow
@@ -73,6 +80,12 @@ fun SettingsScreen(
 ) {
     val colors = ShoujiTheme.colors
     val backdrop = rememberLayerBackdrop()
+    val context = LocalContext.current
+    val versionName = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty().ifBlank { "1.1.0" }
+    }
     var showClearConfirm by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
     val exportLauncher = rememberLauncherForActivityResult(
@@ -84,6 +97,15 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) viewModel.importBackup(uri)
+    }
+    val installPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        if (viewModel.canInstallPackages()) {
+            viewModel.installDownloadedUpdate()
+        } else {
+            viewModel.showSnackbar("需要先允许「安装未知应用」，再点一次安装", error = true)
+        }
     }
     val notes = state.notes
     val imageCount = notes.sumOf { it.images.size }
@@ -114,6 +136,23 @@ fun SettingsScreen(
                     }
                     item { AppearanceCard(mode = state.themeMode, onMode = viewModel::setThemeMode) }
                     item {
+                        UpdateCard(
+                            update = state.update,
+                            versionName = versionName,
+                            backdrop = backdrop,
+                            onCheck = { viewModel.checkForUpdate(manual = true) },
+                            onDownload = viewModel::downloadUpdate,
+                            onInstall = {
+                                if (viewModel.canInstallPackages()) {
+                                    viewModel.installDownloadedUpdate()
+                                } else {
+                                    installPermissionLauncher.launch(viewModel.installPermissionIntent())
+                                }
+                            },
+                            onOpenRelease = viewModel::openReleasePage,
+                        )
+                    }
+                    item {
                         DataCard(
                             notes = notes.size,
                             photos = imageCount,
@@ -127,13 +166,13 @@ fun SettingsScreen(
                             onImport = { importLauncher.launch(arrayOf("*/*")) },
                         )
                     }
-                    item { AboutCard(onShowLicenses = { showLicenses = true }) }
+                    item { AboutCard(versionName = versionName, onShowLicenses = { showLicenses = true }) }
                     item {
                         SolidDangerRow(onClick = { if (notes.isNotEmpty()) showClearConfirm = true }, enabled = notes.isNotEmpty())
                     }
                     item {
                         Text(
-                            "手记 1.0.1  ·  纯本地存储 · 位置按需获取",
+                            "手记 $versionName  ·  纯本地存储 · 新建时自动定位",
                             style = ShoujiType.caption.copy(letterSpacing = 0.5.sp),
                             color = colors.inkFaint,
                             textAlign = TextAlign.Center,
@@ -391,7 +430,7 @@ private fun SettingsActionRow(
 }
 
 @Composable
-private fun AboutCard(onShowLicenses: () -> Unit) {
+private fun AboutCard(versionName: String, onShowLicenses: () -> Unit) {
     val colors = ShoujiTheme.colors
     SettingsCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -405,10 +444,10 @@ private fun AboutCard(onShowLicenses: () -> Unit) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text("手记", style = ShoujiType.sectionTitle.copy(fontSize = 23.sp, fontWeight = FontWeight.Bold), color = colors.ink)
                     Spacer(Modifier.width(7.dp))
-                    Text("v1.0.1", style = ShoujiType.caption.copy(letterSpacing = 0.6.sp), color = colors.inkFaint, modifier = Modifier.padding(bottom = 3.dp))
+                    Text("v$versionName", style = ShoujiType.caption.copy(letterSpacing = 0.6.sp), color = colors.inkFaint, modifier = Modifier.padding(bottom = 3.dp))
                 }
                 Spacer(Modifier.height(3.dp))
-                Text("把日子，记成故事。", style = ShoujiType.italic.copy(fontSize = 14.sp), color = colors.inkSoft)
+                Text("随手记一下。", style = ShoujiType.italic.copy(fontSize = 14.sp), color = colors.inkSoft)
             }
         }
         Spacer(Modifier.height(17.dp))
@@ -426,7 +465,7 @@ private fun AboutCard(onShowLicenses: () -> Unit) {
                 Text("端侧智能，不上传任何内容", style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold), color = colors.ink)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "标题提炼、情绪理解、取色、智能裁切与版式推荐全部在本机离线完成，没有云端大模型。手记内容与照片不会上传，也不进入系统云备份；只有你主动点「获取定位」时，才会把当前经纬度直连发送给地名解析服务（忽略系统代理）。",
+                    "标题提炼、情绪理解、取色、智能裁切与版式推荐全部在本机离线完成，没有云端大模型。手记内容与照片不会上传，也不进入系统云备份。新建手记时会自动获取一次位置：经纬度只用于解析城市名（直连地名服务，忽略系统代理），手记里保存的是城市名，不会显示坐标。",
                     style = ShoujiType.caption.copy(lineHeight = 19.sp),
                     color = colors.inkSoft,
                 )
@@ -468,6 +507,268 @@ private fun AboutCard(onShowLicenses: () -> Unit) {
             Icon(ShoujiIcons.ChevronRight, null, tint = colors.inkFaint, modifier = Modifier.size(17.dp))
         }
     }
+}
+
+@Composable
+private fun UpdateCard(
+    update: UpdateState,
+    versionName: String,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
+    onCheck: () -> Unit,
+    onDownload: () -> Unit,
+    onInstall: () -> Unit,
+    onOpenRelease: (String?) -> Unit,
+) {
+    val colors = ShoujiTheme.colors
+    val failed = update as? UpdateState.Failed
+    val canCheck = update is UpdateState.Idle || update is UpdateState.UpToDate ||
+        (failed != null && failed.release == null)
+    SettingsCard {
+        SectionEyebrow(ShoujiIcons.Refresh, "应用更新")
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "当前版本 v$versionName",
+                    style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                    color = colors.ink,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = updateCaption(update),
+                    style = ShoujiType.caption.copy(lineHeight = 17.sp),
+                    color = colors.inkFaint,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            when {
+                update is UpdateState.Checking -> CircularProgressIndicator(
+                    color = colors.accent,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(26.dp),
+                )
+                canCheck -> GlassPillButton(
+                    text = if (failed != null) "重试" else if (update is UpdateState.UpToDate) "再检查" else "检查更新",
+                    onClick = onCheck,
+                    backdrop = backdrop,
+                    height = 40.dp,
+                    horizontalPadding = 15.dp,
+                    textStyle = ShoujiType.buttonSmall,
+                )
+            }
+        }
+        when (update) {
+            is UpdateState.Available -> AvailableUpdateBlock(
+                release = update.release,
+                backdrop = backdrop,
+                onDownload = onDownload,
+                onOpenRelease = onOpenRelease,
+            )
+            is UpdateState.Downloading -> DownloadingUpdateBlock(update)
+            is UpdateState.ReadyToInstall -> ReadyUpdateBlock(
+                release = update.release,
+                backdrop = backdrop,
+                onInstall = onInstall,
+                onOpenRelease = onOpenRelease,
+            )
+            is UpdateState.Failed -> if (update.release != null) {
+                FailedUpdateBlock(
+                    release = update.release,
+                    backdrop = backdrop,
+                    onDownload = onDownload,
+                    onOpenRelease = onOpenRelease,
+                )
+            }
+            else -> Unit
+        }
+    }
+}
+
+private fun updateCaption(update: UpdateState): String = when (update) {
+    UpdateState.Idle -> "从 GitHub 发布页检查新版本，下载后校验安装包再安装。"
+    UpdateState.Checking -> "正在检查更新…"
+    UpdateState.UpToDate -> "已经是最新版本。"
+    is UpdateState.Available -> "发现新版本 v${update.release.versionName}"
+    is UpdateState.Downloading -> "正在下载 v${update.release.versionName}…"
+    is UpdateState.ReadyToInstall -> "v${update.release.versionName} 已下载并通过校验"
+    is UpdateState.Failed -> update.message
+}
+
+@Composable
+private fun UpdateDivider() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(ShoujiTheme.colors.hairline.copy(alpha = 0.75f)))
+}
+
+@Composable
+private fun AvailableUpdateBlock(
+    release: UpdateRelease,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
+    onDownload: () -> Unit,
+    onOpenRelease: (String?) -> Unit,
+) {
+    val colors = ShoujiTheme.colors
+    Spacer(Modifier.height(12.dp))
+    UpdateDivider()
+    Spacer(Modifier.height(11.dp))
+    if (release.notes.isNotBlank()) {
+        Text(
+            text = release.notes,
+            style = ShoujiType.caption.copy(lineHeight = 19.sp),
+            color = colors.inkSoft,
+            maxLines = 8,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(9.dp))
+    }
+    val date = release.publishedAt.take(10)
+    val meta = buildList {
+        if (release.apkSize > 0) add(formatFileSize(release.apkSize))
+        if (date.length == 10 && date[4] == '-') add(date)
+    }.joinToString(" · ")
+    if (meta.isNotEmpty()) {
+        Text(meta, style = ShoujiType.caption.copy(fontSize = 10.5.sp), color = colors.inkFaint)
+        Spacer(Modifier.height(12.dp))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!release.apkUrl.isNullOrBlank()) {
+            GlassPillButton(
+                text = "下载更新",
+                icon = ShoujiIcons.Import,
+                onClick = onDownload,
+                backdrop = backdrop,
+                tint = colors.accent.copy(alpha = if (colors.isDark) 0.92f else 0.90f),
+                contentColor = colors.onAccent,
+                height = 42.dp,
+                horizontalPadding = 16.dp,
+                textStyle = ShoujiType.buttonSmall,
+            )
+        }
+        GlassPillButton(
+            text = if (release.apkUrl.isNullOrBlank()) "打开发布页" else "发布页",
+            icon = ShoujiIcons.ArrowUpRight,
+            onClick = { onOpenRelease(release.htmlUrl) },
+            backdrop = backdrop,
+            height = 42.dp,
+            horizontalPadding = 14.dp,
+            textStyle = ShoujiType.buttonSmall,
+        )
+    }
+}
+
+@Composable
+private fun DownloadingUpdateBlock(update: UpdateState.Downloading) {
+    val colors = ShoujiTheme.colors
+    val fraction = if (update.total > 0) {
+        (update.downloaded.toFloat() / update.total).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    Spacer(Modifier.height(13.dp))
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(colors.cardSoft)) {
+        if (fraction > 0f) {
+            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.accent, CircleShape))
+        }
+    }
+    Spacer(Modifier.height(7.dp))
+    Text(
+        text = if (update.total > 0) {
+            "${(fraction * 100).toInt()}% · ${formatFileSize(update.downloaded)} / ${formatFileSize(update.total)}"
+        } else {
+            "已下载 ${formatFileSize(update.downloaded)}"
+        },
+        style = ShoujiType.caption,
+        color = colors.inkFaint,
+    )
+}
+
+@Composable
+private fun ReadyUpdateBlock(
+    release: UpdateRelease,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
+    onInstall: () -> Unit,
+    onOpenRelease: (String?) -> Unit,
+) {
+    val colors = ShoujiTheme.colors
+    Spacer(Modifier.height(12.dp))
+    UpdateDivider()
+    Spacer(Modifier.height(11.dp))
+    Text(
+        "安装包已通过校验。",
+        style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+        color = colors.accent,
+    )
+    Spacer(Modifier.height(4.dp))
+    Text(
+        "点「安装更新」交给系统安装；如果系统提示允许安装未知应用，按提示打开即可。",
+        style = ShoujiType.caption.copy(lineHeight = 18.sp),
+        color = colors.inkSoft,
+    )
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        GlassPillButton(
+            text = "安装更新",
+            icon = ShoujiIcons.Check,
+            onClick = onInstall,
+            backdrop = backdrop,
+            tint = colors.accent.copy(alpha = if (colors.isDark) 0.92f else 0.90f),
+            contentColor = colors.onAccent,
+            height = 44.dp,
+            horizontalPadding = 18.dp,
+            textStyle = ShoujiType.buttonSmall,
+        )
+        GlassPillButton(
+            text = "发布页",
+            icon = ShoujiIcons.ArrowUpRight,
+            onClick = { onOpenRelease(release.htmlUrl) },
+            backdrop = backdrop,
+            height = 44.dp,
+            horizontalPadding = 14.dp,
+            textStyle = ShoujiType.buttonSmall,
+        )
+    }
+}
+
+@Composable
+private fun FailedUpdateBlock(
+    release: UpdateRelease,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
+    onDownload: () -> Unit,
+    onOpenRelease: (String?) -> Unit,
+) {
+    val colors = ShoujiTheme.colors
+    Spacer(Modifier.height(12.dp))
+    UpdateDivider()
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!release.apkUrl.isNullOrBlank()) {
+            GlassPillButton(
+                text = "重新下载",
+                icon = ShoujiIcons.Import,
+                onClick = onDownload,
+                backdrop = backdrop,
+                tint = colors.accent.copy(alpha = if (colors.isDark) 0.92f else 0.90f),
+                contentColor = colors.onAccent,
+                height = 42.dp,
+                horizontalPadding = 16.dp,
+                textStyle = ShoujiType.buttonSmall,
+            )
+        }
+        GlassPillButton(
+            text = "发布页",
+            icon = ShoujiIcons.ArrowUpRight,
+            onClick = { onOpenRelease(release.htmlUrl) },
+            backdrop = backdrop,
+            height = 42.dp,
+            horizontalPadding = 14.dp,
+            textStyle = ShoujiType.buttonSmall,
+        )
+    }
+}
+
+private fun formatFileSize(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> "%.1f MB".format(bytes / 1024.0 / 1024.0)
+    bytes >= 1024L -> "${bytes / 1024} KB"
+    else -> "$bytes B"
 }
 
 @Composable

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.shouji.notes.core.Note
 import com.shouji.notes.core.NoteImage
+import com.shouji.notes.core.isCoordinateLabel
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -28,7 +29,7 @@ data class BackupDocument(
     val format: String = NoteRepository.BACKUP_FORMAT,
     val version: Int = NoteRepository.BACKUP_VERSION,
     val exportedAt: Long = 0L,
-    val appVersion: String = "1.0.1",
+    val appVersion: String = "1.1.0",
     val notes: List<Note> = emptyList(),
 )
 
@@ -220,17 +221,15 @@ class BackupManager(
                         id = id,
                         createdAt = raw.createdAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
                         updatedAt = maxOf(raw.updatedAt, raw.createdAt).takeIf { it > 0L } ?: System.currentTimeMillis(),
-                        title = title.ifBlank {
-                            if (newImages.isEmpty()) "未命名手记" else "被镜头留住的片刻"
-                        },
+                        // A deliberately empty title is valid now; keep it empty.
+                        title = title,
                         body = body,
                         images = newImages,
-                        tags = raw.tags.asSequence().map { it.trim().take(14) }.filter { it.isNotEmpty() }.distinct().take(3).toList(),
                         moodKey = raw.moodKey.takeIf { it in VALID_MOODS } ?: "daily",
                         moodLabel = raw.moodLabel.takeIf { it.isNotBlank() }?.take(8)
                             ?: com.shouji.notes.core.NoteIntelligence.moodLabel(raw.moodKey),
                         isDraft = raw.isDraft,
-                        locationName = raw.locationName?.trim()?.take(40)?.takeIf { it.isNotEmpty() },
+                        locationName = raw.locationName?.trim()?.take(40)?.takeIf { it.isNotEmpty() && !isCoordinateLabel(it) },
                         latitude = raw.latitude?.takeIf { it.isFinite() && it in -90.0..90.0 },
                         longitude = raw.longitude?.takeIf { it.isFinite() && it in -180.0..180.0 },
                     )

@@ -7,8 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.shouji.notes.ShoujiUiState
 import com.shouji.notes.ShoujiViewModel
 import com.shouji.notes.core.Note
+import com.shouji.notes.core.titleOrPlaceholder
 import com.shouji.notes.ui.components.AmbientBackground
 import com.shouji.notes.ui.components.GlassPillButton
 import com.shouji.notes.ui.components.GlassSurface
@@ -68,7 +67,6 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(
     state: ShoujiUiState,
@@ -84,12 +82,8 @@ fun SearchScreen(
             note.title.contains(normalized, ignoreCase = true) ||
                 note.body.contains(normalized, ignoreCase = true) ||
                 note.moodLabel.contains(normalized, ignoreCase = true) ||
-                note.tags.any { it.contains(normalized, ignoreCase = true) }
+                note.locationName?.contains(normalized, ignoreCase = true) == true
         }
-    }
-    val popularTags = remember(notes) {
-        notes.flatMap { it.tags }.groupingBy { it }.eachCount().entries
-            .sortedByDescending { it.value }.map { it.key }.take(8)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -121,43 +115,10 @@ fun SearchScreen(
                                 Text("想找哪一段时光？", style = ShoujiType.pageTitle, color = colors.ink)
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "可以搜索标题、正文、心情或标签。\n所有内容只在本机检索，不会上传。",
+                                    "可以搜索标题、正文、心情或地名。\n所有内容只在本机检索，不会上传。",
                                     style = ShoujiType.bodySmall.copy(lineHeight = 23.sp),
                                     color = colors.inkSoft,
                                 )
-                            }
-                        }
-                        if (popularTags.isNotEmpty()) {
-                            item {
-                                Column(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(24.dp))
-                                        .background(colors.card.copy(alpha = 0.82f))
-                                        .border(1.dp, colors.hairline.copy(alpha = 0.8f), RoundedCornerShape(24.dp))
-                                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                                ) {
-                                    Text("你常写下的词", style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold), color = colors.ink)
-                                    Spacer(Modifier.height(12.dp))
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        popularTags.forEach { tag ->
-                                            val source = remember(tag) { MutableInteractionSource() }
-                                            Text(
-                                                text = "# $tag",
-                                                style = ShoujiType.label,
-                                                color = colors.inkSoft,
-                                                modifier = Modifier
-                                                    .clip(CircleShape)
-                                                    .background(colors.cardSoft)
-                                                    .clickable(interactionSource = source, indication = null, role = Role.Button) { query = tag }
-                                                    .padding(horizontal = 13.dp, vertical = 8.dp),
-                                            )
-                                        }
-                                    }
-                                }
                             }
                         }
                         if (notes.isNotEmpty()) {
@@ -274,7 +235,7 @@ private fun SearchTopChrome(
                     Spacer(Modifier.width(9.dp))
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
-                            Text("搜索标题、正文、心情或标签", style = ShoujiType.label.copy(fontSize = 14.sp), color = colors.glassInkSoft.copy(alpha = 0.78f), maxLines = 1)
+                            Text("搜索标题、正文、心情或地名", style = ShoujiType.label.copy(fontSize = 14.sp), color = colors.glassInkSoft.copy(alpha = 0.78f), maxLines = 1)
                         }
                         BasicTextField(
                             value = query,
@@ -329,7 +290,7 @@ private fun SearchResultCard(note: Note, onClick: () -> Unit) {
         note = note,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(interactionSource = source, indication = null, onClickLabel = "打开手记：${note.title}", onClick = onClick),
+            .clickable(interactionSource = source, indication = null, onClickLabel = "打开手记：${note.titleOrPlaceholder}", onClick = onClick),
     ) {
         NoteArtwork(note = note, compact = true, onImageClick = { onClick() })
     }

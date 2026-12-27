@@ -195,15 +195,17 @@ private fun MagazineArtwork(
                 Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
             }
         }
-        Spacer(Modifier.height(if (compact) 16.dp else 21.dp))
-        Text(
-            text = note.title,
-            style = if (compact) ShoujiType.artworkTitle else ShoujiType.artworkTitleLarge,
-            color = colors.ink,
-            maxLines = if (compact) 3 else 4,
-            overflow = TextOverflow.Ellipsis,
-        )
         val showBody = shouldShowBody(note)
+        if (note.title.isNotBlank()) {
+            Spacer(Modifier.height(if (compact) 16.dp else 21.dp))
+            Text(
+                text = note.title,
+                style = if (compact) ShoujiType.artworkTitle else ShoujiType.artworkTitleLarge,
+                color = colors.ink,
+                maxLines = if (compact) 3 else 4,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (showBody) {
             Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
             Row(Modifier.fillMaxWidth()) {
@@ -238,7 +240,7 @@ private fun MagazineArtwork(
             NoteLocationLine(note, colors, accent, compact)
         }
         Spacer(Modifier.height(if (compact) 16.dp else 22.dp))
-        TagFooter(note, colors, accent, compact)
+        NoteFooter(note, colors, accent, compact)
     }
 }
 
@@ -401,20 +403,22 @@ private fun PostcardArtwork(
                         color = Color.White.copy(alpha = 0.82f),
                     )
                 }
-                Spacer(Modifier.height(9.dp))
-                Text(
-                    text = note.title,
-                    style = (if (compact) ShoujiType.artworkTitle else ShoujiType.artworkTitleLarge).copy(
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.30f),
-                            offset = Offset(0f, 2.5f),
-                            blurRadius = 12f,
+                if (note.title.isNotBlank()) {
+                    Spacer(Modifier.height(9.dp))
+                    Text(
+                        text = note.title,
+                        style = (if (compact) ShoujiType.artworkTitle else ShoujiType.artworkTitleLarge).copy(
+                            shadow = Shadow(
+                                color = Color.Black.copy(alpha = 0.30f),
+                                offset = Offset(0f, 2.5f),
+                                blurRadius = 12f,
+                            ),
                         ),
-                    ),
-                    color = Color.White,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                        color = Color.White,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = if (compact) 20.dp else 22.dp, vertical = if (compact) 17.dp else 22.dp)) {
@@ -446,7 +450,7 @@ private fun PostcardArtwork(
                 NoteLocationLine(note, colors, accent, compact)
             }
             Spacer(Modifier.height(if (compact) 16.dp else 20.dp))
-            TagFooter(note, colors, accent, compact)
+            NoteFooter(note, colors, accent, compact)
         }
     }
 }
@@ -595,14 +599,16 @@ private fun JournalArtwork(
                 color = colors.inkFaint,
             )
         }
-        Spacer(Modifier.height(if (compact) 12.dp else 15.dp))
-        Text(
-            text = note.title,
-            style = if (compact) ShoujiType.artworkTitle else ShoujiType.artworkTitleLarge,
-            color = colors.ink,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (note.title.isNotBlank()) {
+            Spacer(Modifier.height(if (compact) 12.dp else 15.dp))
+            Text(
+                text = note.title,
+                style = if (compact) ShoujiType.artworkTitle else ShoujiType.artworkTitleLarge,
+                color = colors.ink,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (shouldShowBody(note)) {
             Spacer(Modifier.height(if (compact) 9.dp else 13.dp))
             Text(
@@ -625,7 +631,7 @@ private fun JournalArtwork(
             NoteLocationLine(note, colors, accent, compact)
         }
         Spacer(Modifier.height(if (compact) 16.dp else 21.dp))
-        TagFooter(note, colors, accent, compact)
+        NoteFooter(note, colors, accent, compact)
     }
 }
 
@@ -803,17 +809,19 @@ private fun QuoteArtwork(
                 modifier = Modifier.offset(x = (-5).dp, y = 5.dp),
             )
         }
-        Text(
-            text = note.title,
-            style = if (compact) {
-                ShoujiType.quoteTitle
-            } else {
-                ShoujiType.quoteTitle.copy(fontSize = 33.sp, lineHeight = 47.sp)
-            },
-            color = colors.ink,
-            maxLines = if (compact) 4 else 6,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (note.title.isNotBlank()) {
+            Text(
+                text = note.title,
+                style = if (compact) {
+                    ShoujiType.quoteTitle
+                } else {
+                    ShoujiType.quoteTitle.copy(fontSize = 33.sp, lineHeight = 47.sp)
+                },
+                color = colors.ink,
+                maxLines = if (compact) 4 else 6,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (shouldShowBody(note)) {
             Spacer(Modifier.height(if (compact) 11.dp else 16.dp))
             Row(Modifier.fillMaxWidth()) {
@@ -847,7 +855,7 @@ private fun QuoteArtwork(
             NoteLocationLine(note, colors, accent, compact)
         }
         Spacer(Modifier.height(if (compact) 17.dp else 23.dp))
-        TagFooter(note, colors, accent, compact)
+        NoteFooter(note, colors, accent, compact)
     }
 }
 
@@ -977,7 +985,7 @@ private fun NoteLocationLine(
 }
 
 @Composable
-private fun TagFooter(
+private fun NoteFooter(
     note: Note,
     colors: com.shouji.notes.ui.theme.ShoujiColors,
     accent: Color,
@@ -988,23 +996,14 @@ private fun TagFooter(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            note.tags.take(if (compact) 2 else 3).forEach { tag ->
-                Text(
-                    text = "#$tag",
-                    style = ShoujiType.caption.copy(fontWeight = FontWeight.Medium),
-                    color = colors.inkSoft.copy(alpha = 0.92f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
         if (compact) {
+            Text(
+                text = Formatters.dateShort(note.createdAt),
+                style = ShoujiType.caption,
+                color = colors.inkFaint,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (note.isFavorite) {
                     Icon(ShoujiIcons.HeartFilled, null, tint = accent, modifier = Modifier.size(11.dp))

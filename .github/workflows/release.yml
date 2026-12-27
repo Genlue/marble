@@ -161,12 +161,12 @@ jobs:
             echo "Release $GITHUB_REF_NAME already exists; updating assets and notes"
             gh release upload "$GITHUB_REF_NAME" release-artifacts/* --clobber
             gh release edit "$GITHUB_REF_NAME" \
-              --title "手记 ${GITHUB_REF_NAME} · 把日子，记成故事" \
+              --title "手记 ${GITHUB_REF_NAME} · 随手记一下" \
               --notes-file "$NOTES" \
               --latest
           else
             gh release create "$GITHUB_REF_NAME" release-artifacts/* \
-              --title "手记 ${GITHUB_REF_NAME} · 把日子，记成故事" \
+              --title "手记 ${GITHUB_REF_NAME} · 随手记一下" \
               --notes-file "$NOTES" \
               --latest
           fi

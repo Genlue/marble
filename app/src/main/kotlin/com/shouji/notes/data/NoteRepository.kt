@@ -1,7 +1,10 @@
 package com.shouji.notes.data
 
 import android.content.Context
+import com.shouji.notes.core.HomeCopy
+import com.shouji.notes.core.HomeCopyPresets
 import com.shouji.notes.core.Note
+import com.shouji.notes.core.isCoordinateLabel
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.serialization.Serializable
@@ -28,7 +31,10 @@ class NoteRepository(context: Context) {
         if (!storeFile.exists()) return emptyList()
         return try {
             val decoded = json.decodeFromString<NotesDocument>(storeFile.readText(Charsets.UTF_8))
-            decoded.notes.filter { it.id.isNotBlank() }.sortedByDescending { it.createdAt }
+            decoded.notes
+                .filter { it.id.isNotBlank() }
+                .map { note -> if (isCoordinateLabel(note.locationName)) note.copy(locationName = null) else note }
+                .sortedByDescending { it.createdAt }
         } catch (_: Throwable) {
             // Never destroy a damaged store silently: keep it aside for recovery.
             val quarantine = File(appContext.filesDir, "notes.corrupt.${System.currentTimeMillis()}.json")
@@ -75,7 +81,25 @@ class SettingsStore(context: Context) {
         prefs.edit().putString(KEY_THEME, mode.name).apply()
     }
 
+    /** Returns null until the author customizes the home copy. Empty strings are valid. */
+    fun homeCopy(): HomeCopy? {
+        if (!prefs.contains(KEY_HOME_TITLE) && !prefs.contains(KEY_HOME_SUBTITLE)) return null
+        return HomeCopy(
+            title = prefs.getString(KEY_HOME_TITLE, null) ?: HomeCopyPresets.Default.title,
+            subtitle = prefs.getString(KEY_HOME_SUBTITLE, null) ?: HomeCopyPresets.Default.subtitle,
+        )
+    }
+
+    fun setHomeCopy(title: String, subtitle: String) {
+        prefs.edit()
+            .putString(KEY_HOME_TITLE, HomeCopyPresets.cleanTitle(title))
+            .putString(KEY_HOME_SUBTITLE, HomeCopyPresets.cleanSubtitle(subtitle))
+            .apply()
+    }
+
     companion object {
         private const val KEY_THEME = "theme_mode"
+        private const val KEY_HOME_TITLE = "home_title"
+        private const val KEY_HOME_SUBTITLE = "home_subtitle"
     }
 }

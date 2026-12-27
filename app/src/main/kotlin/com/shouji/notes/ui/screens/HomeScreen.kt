@@ -19,7 +19,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,16 +59,19 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
@@ -76,12 +80,16 @@ import com.shouji.notes.HomeFilter
 import com.shouji.notes.ShoujiUiState
 import com.shouji.notes.ShoujiViewModel
 import com.shouji.notes.SnackbarMessage
+import com.shouji.notes.core.HomeCopyPresets
 import com.shouji.notes.core.Note
 import com.shouji.notes.core.NoteFeed
+import com.shouji.notes.core.UpdateState
+import com.shouji.notes.core.titleOrPlaceholder
 import com.shouji.notes.ui.components.AmbientBackground
 import com.shouji.notes.ui.components.GlassFilterChip
 import com.shouji.notes.ui.components.GlassIconButton
 import com.shouji.notes.ui.components.GlassPillButton
+import com.shouji.notes.ui.components.GlassSheet
 import com.shouji.notes.ui.components.GlassSurface
 import com.shouji.notes.ui.components.NoteArtwork
 import com.shouji.notes.ui.components.NotePaper
@@ -89,6 +97,7 @@ import com.shouji.notes.ui.components.PressableRow
 import com.shouji.notes.ui.components.PyramidTopVeil
 import com.shouji.notes.ui.components.ShoujiIcons
 import com.shouji.notes.ui.components.SnackbarHost
+import com.shouji.notes.ui.components.SolidSheetButton
 import com.shouji.notes.ui.components.TopVeilHomeHeight
 import com.shouji.notes.ui.theme.ShoujiTheme
 import com.shouji.notes.ui.theme.ShoujiType
@@ -111,6 +120,11 @@ fun HomeScreen(
     val now = remember { System.currentTimeMillis() }
     val published = state.published
     val drafts = state.drafts
+    val pendingUpdate = state.update
+    val pendingRelease = (pendingUpdate as? UpdateState.Available)?.release
+        ?: (pendingUpdate as? UpdateState.ReadyToInstall)?.release
+    val updateReady = pendingUpdate is UpdateState.ReadyToInstall
+    var showCopySheet by remember { mutableStateOf(false) }
     var showFilterMenu by remember { mutableStateOf(false) }
     var filterBounds by remember { mutableStateOf<Rect?>(null) }
     val feedListState = rememberLazyListState()
@@ -151,15 +165,14 @@ fun HomeScreen(
         // Everything inside this layer is sampled by the GlassUI chrome above.
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             AmbientBackground()
-            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 18.dp),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
                     LazyColumn(
                         state = feedListState,
                         modifier = Modifier.fillMaxSize().widthIn(max = 560.dp),
@@ -172,7 +185,19 @@ fun HomeScreen(
                                 count = published.size,
                                 imageCount = published.sumOf { it.images.size },
                                 compact = published.isEmpty(),
+                                title = state.homeTitle,
+                                subtitle = state.homeSubtitle,
+                                onEditCopy = { showCopySheet = true },
                             )
+                        }
+                        if (pendingRelease != null) {
+                            item(key = "update") {
+                                UpdateBanner(
+                                    versionName = pendingRelease.versionName,
+                                    ready = updateReady,
+                                    onClick = viewModel::openSettings,
+                                )
+                            }
                         }
                         if (state.filter == HomeFilter.ALL && drafts.isNotEmpty()) {
                             item(key = "drafts") {
@@ -232,7 +257,6 @@ fun HomeScreen(
                         }
                     }
                 }
-            }
         }
 
         PyramidTopVeil(
@@ -286,6 +310,19 @@ fun HomeScreen(
                 onDismiss = { showFilterMenu = false },
             )
         }
+    }
+
+    if (showCopySheet) {
+        HomeCopySheet(
+            backdrop = backdrop,
+            title = state.homeTitle,
+            subtitle = state.homeSubtitle,
+            onSave = { title, subtitle ->
+                viewModel.setHomeCopy(title, subtitle)
+                showCopySheet = false
+            },
+            onDismiss = { showCopySheet = false },
+        )
     }
 }
 
@@ -565,7 +602,15 @@ private fun LoadMoreFooter(
 }
 
 @Composable
-private fun HomeHero(now: Long, count: Int, imageCount: Int, compact: Boolean) {
+private fun HomeHero(
+    now: Long,
+    count: Int,
+    imageCount: Int,
+    compact: Boolean,
+    title: String,
+    subtitle: String,
+    onEditCopy: () -> Unit,
+) {
     val colors = ShoujiTheme.colors
     Box(Modifier.fillMaxWidth().padding(top = if (compact) 0.dp else 6.dp, bottom = 2.dp)) {
         Column(Modifier.fillMaxWidth().padding(end = 64.dp)) {
@@ -577,23 +622,48 @@ private fun HomeHero(now: Long, count: Int, imageCount: Int, compact: Boolean) {
                     style = ShoujiType.micro.copy(fontSize = 10.sp, letterSpacing = 1.0.sp),
                     color = colors.inkSoft,
                 )
+                Spacer(Modifier.weight(1f))
+                val copySource = remember { MutableInteractionSource() }
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(colors.card.copy(alpha = if (colors.isDark) 0.66f else 0.72f))
+                        .clickable(
+                            interactionSource = copySource,
+                            indication = null,
+                            onClickLabel = "修改首页文字",
+                            onClick = onEditCopy,
+                        )
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(ShoujiIcons.Pencil, null, tint = colors.inkSoft, modifier = Modifier.size(11.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "改文字",
+                        style = ShoujiType.caption.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Medium),
+                        color = colors.inkSoft,
+                    )
+                }
             }
-            Spacer(Modifier.height(if (compact) 9.dp else 14.dp))
-            Text(
-                text = if (compact) "把日子记成故事。" else "把日子，\n记成故事。",
-                style = if (compact) ShoujiType.display.copy(fontSize = 28.sp, lineHeight = 37.sp, letterSpacing = 0.sp) else ShoujiType.display,
-                color = colors.ink,
-            )
-            Spacer(Modifier.height(if (compact) 9.dp else 13.dp))
-            Text(
-                text = if (count == 0) {
-                    "照片不必完美，文字也不用工整。\n你只管随手记，排版交给手记。"
-                } else {
-                    "照片不必完美，文字也不用工整。\n手记替你，把此刻排得刚刚好。"
-                },
-                style = ShoujiType.bodySmall.copy(lineHeight = 23.sp),
-                color = colors.inkSoft,
-            )
+            if (title.isNotBlank()) {
+                Spacer(Modifier.height(if (compact) 9.dp else 14.dp))
+                Text(
+                    text = title,
+                    style = if (compact) ShoujiType.display.copy(fontSize = 28.sp, lineHeight = 37.sp, letterSpacing = 0.sp) else ShoujiType.display,
+                    color = colors.ink,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (subtitle.isNotBlank()) {
+                Spacer(Modifier.height(if (compact) 9.dp else 13.dp))
+                Text(
+                    text = subtitle,
+                    style = ShoujiType.bodySmall.copy(lineHeight = 23.sp),
+                    color = colors.inkSoft,
+                )
+            }
             if (count > 0) {
                 Spacer(Modifier.height(15.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -606,6 +676,141 @@ private fun HomeHero(now: Long, count: Int, imageCount: Int, compact: Boolean) {
             }
         }
         SealMark(Modifier.align(Alignment.TopEnd).padding(top = if (compact) 28.dp else 34.dp, end = 2.dp))
+    }
+}
+
+@Composable
+private fun HomeCopySheet(
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
+    title: String,
+    subtitle: String,
+    onSave: (String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = ShoujiTheme.colors
+    var editTitle by remember(title, subtitle) { mutableStateOf(title) }
+    var editSubtitle by remember(title, subtitle) { mutableStateOf(subtitle) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    GlassSheet(backdrop = backdrop, onDismiss = onDismiss) {
+        Text("首页文字", style = ShoujiType.sectionTitle.copy(fontSize = 22.sp), color = colors.ink)
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = "换成你自己想看的。点预设可以直接套用，套用后还能接着改；全都留空也可以。",
+            style = ShoujiType.caption.copy(lineHeight = 19.sp),
+            color = colors.ink.copy(alpha = 0.72f),
+        )
+        Spacer(Modifier.height(13.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HomeCopyPresets.all.forEach { preset ->
+                val selected = editTitle == preset.title && editSubtitle == preset.subtitle
+                val source = remember { MutableInteractionSource() }
+                val fill = if (selected) colors.accent.ensureWhiteTextContrast() else colors.cardSoft
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(fill)
+                        .clickable(interactionSource = source, indication = null) {
+                            editTitle = preset.title
+                            editSubtitle = preset.subtitle
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = preset.title.replace("\n", "").take(12),
+                        style = ShoujiType.label.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
+                        color = if (selected) colors.onAccent else colors.ink,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(15.dp))
+        HomeCopyLabel("大标题", "${editTitle.length} / ${HomeCopyPresets.MAX_TITLE_LENGTH}")
+        Spacer(Modifier.height(5.dp))
+        HomeCopyField(
+            value = editTitle,
+            onValueChange = { editTitle = it.take(HomeCopyPresets.MAX_TITLE_LENGTH) },
+            placeholder = "留空就不显示这一行",
+            style = ShoujiType.sectionTitle.copy(fontSize = 19.sp, lineHeight = 27.sp),
+            minHeight = 50.dp,
+        )
+        Spacer(Modifier.height(12.dp))
+        HomeCopyLabel("下面两行小字", "${editSubtitle.length} / ${HomeCopyPresets.MAX_SUBTITLE_LENGTH}")
+        Spacer(Modifier.height(5.dp))
+        HomeCopyField(
+            value = editSubtitle,
+            onValueChange = { editSubtitle = it.take(HomeCopyPresets.MAX_SUBTITLE_LENGTH) },
+            placeholder = "写点想说的话，可以换行",
+            style = ShoujiType.bodySmall.copy(fontSize = 14.sp, lineHeight = 23.sp),
+            minHeight = 76.dp,
+        )
+        Spacer(Modifier.height(17.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SolidSheetButton(
+                text = "恢复默认",
+                onClick = {
+                    editTitle = HomeCopyPresets.Default.title
+                    editSubtitle = HomeCopyPresets.Default.subtitle
+                },
+                modifier = Modifier.weight(1f),
+                filled = false,
+            )
+            SolidSheetButton(
+                text = "保存",
+                icon = ShoujiIcons.Check,
+                onClick = {
+                    keyboard?.hide()
+                    onSave(editTitle, editSubtitle)
+                },
+                modifier = Modifier.weight(1f),
+                filled = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeCopyLabel(title: String, counter: String) {
+    val colors = ShoujiTheme.colors
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = ShoujiType.micro.copy(fontSize = 10.sp, letterSpacing = 0.8.sp), color = colors.inkFaint)
+        Spacer(Modifier.weight(1f))
+        Text(counter, style = ShoujiType.caption.copy(fontSize = 10.5.sp), color = colors.inkFaint)
+    }
+}
+
+@Composable
+private fun HomeCopyField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    style: androidx.compose.ui.text.TextStyle,
+    minHeight: androidx.compose.ui.unit.Dp,
+) {
+    val colors = ShoujiTheme.colors
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.inputField)
+            .border(1.dp, colors.hairline, shape)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+    ) {
+        if (value.isEmpty()) {
+            Text(placeholder, style = style, color = colors.inkFaint)
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            textStyle = style.copy(color = colors.ink),
+            cursorBrush = SolidColor(colors.accent),
+            modifier = Modifier.fillMaxWidth().heightIn(min = minHeight),
+        )
     }
 }
 
@@ -674,7 +879,45 @@ private fun DraftBanner(drafts: List<Note>, onClick: () -> Unit) {
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "最近编辑 · ${latest.title.take(16)}",
+                text = "最近编辑 · ${latest.titleOrPlaceholder.take(16)}",
+                style = ShoujiType.caption,
+                color = colors.inkSoft,
+                maxLines = 1,
+            )
+        }
+        Icon(ShoujiIcons.ChevronRight, null, tint = colors.inkSoft, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun UpdateBanner(versionName: String, ready: Boolean, onClick: () -> Unit) {
+    val colors = ShoujiTheme.colors
+    val shape = RoundedCornerShape(22.dp)
+    PressableRow(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.accent.copy(alpha = if (colors.isDark) 0.18f else 0.11f))
+            .border(1.dp, colors.accent.copy(alpha = 0.20f), shape)
+            .padding(horizontal = 15.dp, vertical = 13.dp),
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(ShoujiIcons.Import, null, tint = colors.accent, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = if (ready) "新版本 v$versionName 已下载" else "发现新版本 v$versionName",
+                style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.ink,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = if (ready) "去设置里安装更新" else "去设置里查看更新内容",
                 style = ShoujiType.caption,
                 color = colors.inkSoft,
                 maxLines = 1,
@@ -709,7 +952,7 @@ private fun HomeNoteCard(note: Note, onClick: () -> Unit) {
             .clickable(
                 interactionSource = source,
                 indication = null,
-                onClickLabel = "打开手记：${note.title}",
+                onClickLabel = "打开手记：${note.titleOrPlaceholder}",
                 onClick = onClick,
             ),
     ) {

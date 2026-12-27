@@ -46,7 +46,6 @@ data class Note(
     val images: List<NoteImage> = emptyList(),
     val moodKey: String = "daily",
     val moodLabel: String = "日常",
-    val tags: List<String> = emptyList(),
     val layout: NoteLayout = NoteLayout.QUOTE,
     /** ARGB packed in a Long, e.g. 0xFFD56F4E. */
     val accent: Long = 0xFFB8865B,
@@ -63,6 +62,20 @@ data class Note(
     val imageCount: Int get() = images.size
 }
 
+/** Title shown when a note was deliberately saved without one. */
+val Note.titleOrPlaceholder: String
+    get() = title.ifBlank { "未命名手记" }
+
+/**
+ * Older builds fell back to "北纬 39.2373° · 东经 123.1500°" when reverse geocoding
+ * failed. Coordinates are kept for lookup, but they are no longer a display name.
+ */
+fun isCoordinateLabel(text: String?): Boolean {
+    val value = text?.trim().orEmpty()
+    if (value.isEmpty()) return false
+    return Regex("^[北南]纬\\s*\\d+(?:\\.\\d+)?°\\s*·\\s*[东西]经\\s*\\d+(?:\\.\\d+)?°$").matches(value)
+}
+
 /** A fully interpreted note ready for preview or persistence. */
 data class Insight(
     val title: String,
@@ -70,13 +83,42 @@ data class Insight(
     val moodKey: String,
     val moodLabel: String,
     val moodLine: String,
-    val tags: List<String>,
     val layout: NoteLayout,
     val layoutCaption: String,
     val accent: Long,
     val accentName: String,
     val variants: List<NoteLayout>,
 )
+
+/** Editable copy for the two preset lines at the top of the home page. */
+data class HomeCopy(
+    val title: String,
+    val subtitle: String,
+)
+
+object HomeCopyPresets {
+    const val MAX_TITLE_LENGTH = 24
+    const val MAX_SUBTITLE_LENGTH = 60
+
+    val Default = HomeCopy(
+        title = "随手记一下。",
+        subtitle = "照片、文字，想到什么写什么。\n不用排版，也不用写得多好。",
+    )
+
+    /** A handful of plain-spoken starting points; all of them stay editable. */
+    val all: List<HomeCopy> = listOf(
+        Default,
+        HomeCopy("记一下。", "今天发生了什么？\n写下来，以后还能翻到。"),
+        HomeCopy("我的日常。", "一张照片，几句话。\n慢慢攒成自己的记录。"),
+        HomeCopy("生活备忘。", "吃了什么、去了哪里、见了谁。\n随手记，省得以后想不起来。"),
+        HomeCopy("想到什么写什么。", "照片可以放，文字可以短。\n这一页只用来记自己的事。"),
+        HomeCopy("把日子，记成故事。", "照片不必完美，文字也不用工整。\n手记替你，把此刻排得刚刚好。"),
+    )
+
+    fun cleanTitle(raw: String): String = raw.trim().take(MAX_TITLE_LENGTH)
+
+    fun cleanSubtitle(raw: String): String = raw.trim().take(MAX_SUBTITLE_LENGTH)
+}
 
 data class AccentSpec(
     val argb: Long,

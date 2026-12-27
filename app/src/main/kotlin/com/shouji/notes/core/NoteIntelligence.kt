@@ -3,7 +3,7 @@ package com.shouji.notes.core
 import kotlin.math.abs
 
 /**
- * 手记的端侧「智能」核心：标题提炼、情绪理解、标签提取、配色与版式选择。
+ * 手记的端侧「智能」核心：标题提炼、情绪理解、配色与版式选择。
  *
  * It is intentionally deterministic, inspectable and offline: a blend of Chinese
  * editorial heuristics and image colour/brightness/salience features. No text or
@@ -223,9 +223,8 @@ object NoteIntelligence {
         nowMillis: Long,
     ): Insight {
         val normalizedBody = normalizeBody(body)
-        val analysisText = extractHashtags(normalizedBody).second
+        val analysisText = normalizedBody
         val mood = detectMood(analysisText, images)
-        val tags = extractTags(normalizedBody, analysisText, mood, images, hour)
         val title = suggestTitle(analysisText, mood, hour, images.isNotEmpty(), nowMillis)
         val imageAccent = images.asSequence().map { it.accent }.firstOrNull { it != 0L }
         val accentSpec = imageAccent?.let { AccentPalette.fromArgb(it) } ?: AccentPalette.fromArgb(mood.accent)
@@ -236,7 +235,6 @@ object NoteIntelligence {
             moodKey = mood.key,
             moodLabel = mood.label,
             moodLine = mood.line,
-            tags = tags,
             layout = layout,
             layoutCaption = layoutCaption(layout),
             accent = accentSpec.argb,
@@ -389,51 +387,6 @@ object NoteIntelligence {
             }
         }
         return total
-    }
-
-    // ---- Tags -------------------------------------------------------------
-
-    private fun extractHashtags(body: String): Pair<List<String>, String> {
-        val regex = Regex("#([\\p{L}\\p{N}_]{1,14})")
-        val tags = regex.findAll(body)
-            .map { it.groupValues[1].trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .take(3)
-            .toList()
-        val stripped = regex.replace(body, " ").replace(Regex("[ \\t]{2,}"), " ").trim()
-        return tags to stripped
-    }
-
-    private fun extractTags(
-        body: String,
-        analysisText: String,
-        mood: MoodSpec,
-        images: List<NoteImage>,
-        hour: Int,
-    ): List<String> {
-        val tags = LinkedHashSet<String>()
-        tags.addAll(extractHashtags(body).first)
-        val hits = findSubjectHits(analysisText).sortedByDescending { it.weight }
-        for (hit in hits) {
-            if (tags.size >= 3) break
-            tags.add(hit.tag)
-        }
-        if (tags.size < 3) {
-            for (act in activityWords.sortedByDescending { it.weight }) {
-                if (tags.size >= 3) break
-                if (analysisText.contains(act.word) && act.tag !in tags) tags.add(act.tag)
-            }
-        }
-        if (tags.isEmpty()) {
-            tags.add(timeWord(hour))
-            tags.add(if (images.isNotEmpty()) "影像" else "随记")
-        } else if (tags.size == 1) {
-            val tw = timeWord(hour)
-            if (tw !in tags) tags.add(tw)
-            else if (images.isNotEmpty()) tags.add("影像")
-        }
-        return tags.take(3)
     }
 
     // ---- Layout -----------------------------------------------------------

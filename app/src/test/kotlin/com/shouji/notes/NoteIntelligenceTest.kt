@@ -35,8 +35,6 @@ class NoteIntelligenceTest {
         val result = NoteIntelligence.analyze(text, listOf(image(brightness = 0.29f, warmth = 0.03f, saturation = 0.6f)), 17, now)
         assertEquals("下班路上的粉橘色晚霞", result.title)
         assertEquals("治愈", result.moodLabel)
-        assertTrue(result.tags.contains("晚霞"))
-        assertTrue(result.tags.contains("下班"))
         assertEquals(AccentPalette.Persimmon.argb, result.accent)
         assertEquals("晚霞橘", result.accentName)
         assertEquals(NoteLayout.MAGAZINE, result.layout)
@@ -59,8 +57,6 @@ class NoteIntelligenceTest {
         assertEquals("海盐卷配冰美式", result.title)
         assertEquals("温暖", result.moodLabel)
         assertEquals(NoteLayout.POSTCARD, result.layout)
-        assertTrue(result.tags.contains("烘焙"))
-        assertTrue(result.tags.contains("咖啡"))
     }
 
     @Test
@@ -82,7 +78,6 @@ class NoteIntelligenceTest {
         assertEquals(NoteLayout.QUOTE, result.layout)
         assertEquals("夜晚", NoteIntelligence.timeWord(22))
         assertTrue(result.title.contains("影子") || result.title.contains("想家") || result.title.contains("街"), "unexpected title: ${result.title}")
-        assertTrue(result.tags.isNotEmpty())
     }
 
     @Test
@@ -99,7 +94,6 @@ class NoteIntelligenceTest {
         assertEquals("joyful", bright.moodKey)
         assertEquals(NoteLayout.POSTCARD, bright.layout)
         assertEquals("被镜头留住的午后", bright.title)
-        assertTrue(bright.tags.contains("影像"))
 
         val dark = NoteIntelligence.analyze("", listOf(image(brightness = 0.24f, saturation = 0.2f, warmth = -0.1f, accent = AccentPalette.BlueHour.argb)), 21, now)
         assertEquals("reflective", dark.moodKey)
@@ -208,11 +202,4 @@ class NoteIntelligenceTest {
         assertEquals("第一段。\n\n第二段。", NoteIntelligence.normalizeBody(raw))
     }
 
-    @Test
-    fun `explicit hashtags are respected first`() {
-        val result = NoteIntelligence.analyze("周末去公园散步，樱花开得正好。 #春日 #散步", emptyList(), 10, now)
-        assertTrue(result.tags.contains("春日"))
-        assertTrue(result.tags.contains("散步"))
-        assertTrue(result.tags.size <= 3)
-    }
 }

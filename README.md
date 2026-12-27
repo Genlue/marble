@@ -1,9 +1,9 @@
-# 手记 · 把日子，记成故事。
+# 手记 · 随手记一下。
 
 > 一款纯本地、端侧智能、以 [GlassUI](https://github.com/Genlue/GlassUI) 安卓端液态玻璃为视觉核心的手记 App。  
 > 照片 + 随手写几句，手记替你拟题、读懂情绪、取色并选好版式。
 
-仓库：<https://github.com/Genlue/shouji> · 发布页：[Release v1.0.1](https://github.com/Genlue/shouji/releases/tag/v1.0.1)
+仓库：<https://github.com/Genlue/shouji> · 发布页：[Release v1.1.0](https://github.com/Genlue/shouji/releases/tag/v1.1.0)
 
 <p>
   <img src="docs/screenshots/01_home.png" width="30%" alt="首页">
@@ -14,16 +14,25 @@
 | 项目 | 值 |
 | --- | --- |
 | 应用名 / 包名 | 手记 / `com.shouji.notes`（debug 为 `com.shouji.notes.debug`） |
-| 版本 | v1.0.1（versionCode 2） |
+| 版本 | v1.1.0（versionCode 3） |
 | 编译 / 目标 SDK | Android 17：compileSdk **37.2**，targetSdk **37** |
 | 最低系统 | Android 13（API 33，GlassUI 模糊管线要求的底线） |
 | 实测环境 | MuMu 6.8.23.0，**Android 15 / API 35**（主手工测试）；Google Android Emulator 37.4.5，**Android 17.2 / API 37**（release 复核），均 1080 × 1920 |
-| 安装包 | [**shouji-v1.0.1.apk**](https://github.com/Genlue/shouji/releases/download/v1.0.1/shouji-v1.0.1.apk)（release，2.8 MB，R8 + 资源压缩，GitHub Actions 自动构建） |
-| 源码 | 本仓库 `main` 分支（tag `v1.0.1`）；Release 页面的 **Source code (zip)** 为 GitHub 自动生成，已包含 `glassui-maven/`、图标脚本、文档与 Android 17.2 复核截图 |
-| 校验值 | [`SHA256SUMS.txt`](https://github.com/Genlue/shouji/releases/download/v1.0.1/SHA256SUMS.txt)（APK / 示例备份） |
-| 示例备份 | [`shouji-demo-backup.zip`](https://github.com/Genlue/shouji/releases/download/v1.0.1/shouji-demo-backup.zip)（4 篇 · 4 种版式 · 5 张照片；仓库内也有 [`samples/shouji-demo-backup.zip`](samples/shouji-demo-backup.zip)） |
+| 安装包 | [**shouji-v1.1.0.apk**](https://github.com/Genlue/shouji/releases/download/v1.1.0/shouji-v1.1.0.apk)（release，约 2.9 MB，R8 + 资源压缩，GitHub Actions 自动构建） |
+| 源码 | 本仓库 `main` 分支（tag `v1.1.0`）；Release 页面的 **Source code (zip)** 为 GitHub 自动生成，已包含 `glassui-maven/`、图标脚本、文档与 Android 17.2 复核截图 |
+| 校验值 | [`SHA256SUMS.txt`](https://github.com/Genlue/shouji/releases/download/v1.1.0/SHA256SUMS.txt)（APK / 示例备份） |
+| 示例备份 | [`shouji-demo-backup.zip`](https://github.com/Genlue/shouji/releases/download/v1.1.0/shouji-demo-backup.zip)（4 篇 · 4 种版式 · 5 张照片；仓库内也有 [`samples/shouji-demo-backup.zip`](samples/shouji-demo-backup.zip)） |
 
 > **关于 Android 17**：应用使用 Android 17 的 SDK（API 37.2）编译、targetSdk 37。**MuMu 模拟器目前没有 Android 17 环境**——本机 MuMu 6.8.23.0 的两个实例均为 Android 15.0；`MuMuManager.exe upgrade --vmindex 0 --android_version 17` 返回 `unsupported upgrade target Android version: 17`（errcode 60018），官网也仍以 Android 15 为最新镜像。因此除 MuMu Android 15 全套手工测试外，另安装了官方 **Android 17.2（API 37.2）Google APIs x86_64 系统镜像**，在 Android Emulator 上安装同一份 release APK 复核：冷启动、首页、滚动时金字塔模糊与玻璃胶囊、详情、更多/筛选玻璃面板、系统文件选择器导入示例备份（4 篇 / 5 张照片）、定位权限弹窗、杀进程重启后数据保留均通过（截图见 [Android 17.2 复核截图](docs/screenshots/android17/README.md)）。定位地名解析在 API 37 模拟器上因 GNSS 注入未取得 fix，仍以 MuMu Android 15 的实测为准。
+
+### 2026-12-27 后续调整（创建标题 · 去标签 · 首页文案 · 城市定位 · 应用内更新）
+
+- **创建先起标题**：新建手记先弹标题面板，只有「智能」「确定」两个按钮。填了字点「确定」就用你写的；留空点「确定」就是空标题（预览、成稿与详情都保留空标题，不再自动补一个智能标题）。点「智能」由端侧按之后写的内容拟题。编辑器顶部新增标题行可随时再改；成稿预览与详情页同样支持。
+- **去掉标签与「手记会这样读」**：编辑页不再显示端侧实时分析卡；标签系统整体移除（不再提取、存储、展示或按标签搜索）。旧笔记 / 备份里的 tags 字段读取时忽略；旧版定位失败时写入的「北纬 … · 东经 …」坐标标签会在加载 / 导入时清理。
+- **首页文字可改**：大标题和两行小字不再写死。首页日期行右侧的「改文字」打开面板：6 个预设（默认改为更直白的「随手记一下。」，原「把日子，记成故事。」保留为一个可选预设），也可完全自己写或全部留空；保存在 SharedPreferences 的 home_title / home_subtitle。
+- **自动定位只给城市名**：新建手记在标题步骤结束后自动请求 / 执行一次定位（已有权限时在标题面板背后就开始定位）。地名解析依次尝试系统 Geocoder → BigDataCloud → Nominatim，只显示「城市 · 区县」一类的地名（如 大连市 · 长海县）；成功结果按约 10 km 网格缓存 30 天，全部失败时提示「没能解析出城市名」，绝不回退为经纬度。
+- **应用内更新**：设置页新增「应用更新」。通过 GitHub Release API 检查最新正式版（数值化比较版本号、忽略 draft / prerelease），展示更新说明与体积，下载 APK 带进度、大小与可选 SHA-256 校验。安装前校验包名、versionCode、版本名与签名，再经 FileProvider 交给系统安装器；首次安装按系统提示允许「安装未知应用」。启动时自动检查（6 小时内不重复），限流 / 断网 / 签名不符都有中文提示。
+- **验证**：testDebugUnitTest 34 / 34 通过（新增更新解析与城市名解析单测）；debug、release 构建成功；MuMu Android 15 实测创建先弹标题、空标题与智能标题、发布后无标签、首页改文字、自动定位到 大连市 · 长海县、更新检查与限流提示。
 
 ### 2026-12-27 修复更新（标题 · 输入法 · 首页）
 
@@ -43,14 +52,14 @@
 
 ## 立即体验
 
-1. 从 [Release v1.0.1](https://github.com/Genlue/shouji/releases/tag/v1.0.1) 下载 `shouji-v1.0.1.apk` 后安装：`adb install -r shouji-v1.0.1.apk`（也可在 Android 设备上直接点击 APK 安装）。
-2. 首次启动是空状态，可以直接点 **写手记**。
+1. 从 [Release v1.1.0](https://github.com/Genlue/shouji/releases/tag/v1.1.0) 下载 `shouji-v1.1.0.apk` 后安装：`adb install -r shouji-v1.1.0.apk`（也可在 Android 设备上直接点击 APK 安装）。
+2. 首次启动是空状态，可以直接点 **写手记**：先起个标题（可以留空，也可以点「智能」），再写正文或放照片。
 3. 想先看排好版的示例：把 Release 里的 `shouji-demo-backup.zip`（或仓库中的 `samples/shouji-demo-backup.zip`）放进手机的 `Download` 文件夹，打开 **设置与数据 → 导入手记备份** 选中它。示例包含 4 篇手记，正好覆盖四种版式：
    - **杂志感**：[`13_detail_magazine.png`](docs/screenshots/13_detail_magazine.png) · 晚霞
    - **明信片**：[`11_detail_postcard.png`](docs/screenshots/11_detail_postcard.png) · 山雾
    - **手账拼贴**：[`12_detail_journal.png`](docs/screenshots/12_detail_journal.png) · 拿铁与花（3 张照片）
    - **留白札记**：[`10_detail_quote.png`](docs/screenshots/10_detail_quote.png) · 纯文字
-4. 在编辑页点 **获取定位**，授予「仅在使用该应用时允许」，就会显示当前地名（如 `大连市 · 长海县`）；编辑页顶部也能随时「更新」或「清除」。
+4. 新建手记时会自动定位一次（在标题步骤后询问权限）；授予「仅在使用该应用时允许」后显示城市名（如 `大连市 · 长海县`）。编辑页也能随时「获取定位 / 更新 / 清除」。
 
 > 安装包使用 Android 调试证书签名，适合本地安装与验收；若要上架应用商店，请换成你自己的发布签名。应用已关闭系统云备份，数据只在设备里或你主动导出的 `.shouji.zip` 里。
 
@@ -61,13 +70,13 @@
 ### 随手记，剩下的交给端侧智能
 - **照片**：最多 9 张，系统照片选择器多选；自动旋转校正、缩小到最长边 2048 px、生成 320 px 缩略图。原图不修改。
 - **文字**：最多 5000 字，保留段落；不写也能只发照片，只写也能成篇。
-- **实时「手记会这样读」**：边写边在本地给出标题、情绪、标签、配色和版式建议，不联网、无云端模型。
+- **创建先起标题**：新建时先弹标题面板，「智能」按内容自动拟题，「确定」用输入的字（留空就是空标题）；编辑器、成稿预览与详情页都可再改。
 - **四种精排版式**：杂志感（大图与留白）、明信片（满幅裁切 + 叠片）、手账拼贴（胶带拍立得）、留白札记（文字主角）。可一键轮换。
-- **订正而不夺权**：自动标题不满意可自己改，也能一键换回智能标题；已发布的手记可以再换版式、编辑或转草稿。
+- **订正而不夺权**：自动标题不满意可自己改，也能一键换回智能标题，或干脆留空；已发布的手记可以再换版式、编辑或转草稿。
 - **草稿**：写一半可「存草稿」；首页出现「有一篇草稿还没写完」；返回时若有未保存内容会询问存草稿 / 继续写 / 不保存。
 
 ### 找得到
-- 全文搜索（标题、正文、标签、地名），高亮关键词片段；空结果会给出温和提示。
+- 全文搜索（标题、正文、心情、地名），高亮关键词片段；空结果会给出温和提示。
 - 四种筛选：全部 / 收藏 / 有图 / 文字；点顶部筛选胶囊向下展开一列等宽玻璃胶囊（弹簧落入、依次回弹），选中态与当前筛选清楚显示在顶部胶囊。
 - 时间归档与分页：首页按月份归档，月份标题带整月总篇数；每页 20 篇，滑近底部自动加载，也可手动「再看 20 篇」；全部加载后显示「已按月份归档 N 篇」。
 - 收藏一键点亮；删除进入 8 秒宽限 Snackbar，点「撤销」原样找回（含照片与排版）。
@@ -79,13 +88,13 @@
 - 阴影是自绘的 8 dp 轻柔环境影，不放进会被裁切的玻璃 layer 里；浅色与深色都保持克制，没有矩形截断。
 - 细节见 [设计说明](docs/DESIGN.md)。
 
-### 此刻在哪里（可选）
-- 只在用户点「获取定位」时请求运行时权限（粗略/精确位置二选一均可），不申请后台定位。
+### 此刻在哪里（新建时自动定位）
+- 新建手记时自动定位一次：已有权限就直接定位；没有权限会在标题步骤结束后弹一次运行时权限（粗略/精确位置二选一均可），不申请后台定位。之后仍可在编辑页手动「获取定位 / 更新 / 移除」。
 - 用 Android `LocationManager` 取网络/GPS 新定位，失败回退最近 24 小时的缓存；再交给 BigDataCloud 反向地名服务（`localityLanguage=zh-Hans`）。
 - **该 HTTPS 请求明确使用 `Proxy.NO_PROXY`，忽略系统/Wi‑Fi 代理。** 已把模拟器全局代理设成不可用的 `127.0.0.1:9` 后实测，仍能解析出 `大连市 · 长海县`。
-- 地名服务不可达、超时或没有网络时，回退为可读坐标（`北纬 39.2373° · 东经 123.1500°`），定位仍会写入手记。
-- 定位会跟手记一起保存在 `locationName / latitude / longitude`，首页、详情、搜索都能看到；已保存手记不会再次触发联网。
-- 隐私边界：**内容与照片永不上传**；只有用户主动点定位时，经纬度才会直连发给地名解析服务。系统云备份与换机迁移已显式关闭（`allowBackup=false` + `dataExtractionRules` 全部 exclude）。
+- 地名服务不可达、超时或没有网络时，不写入定位并提示「没能解析出城市名」；不再用经纬度充当地名。解析顺序为系统 Geocoder → BigDataCloud → Nominatim，成功结果按城市级网格缓存 30 天。
+- 定位显示名（locationName）与经纬度一起保存，首页、详情、搜索都能看到；旧版坐标标签会在加载时清理，已保存手记不会再次触发联网。
+- 隐私边界：**内容与照片永不上传**；新建时的自动定位（或手动点定位）才会把经纬度直连发给上述地名解析服务，仅用于换取城市名。系统云备份与换机迁移已显式关闭（`allowBackup=false` + `dataExtractionRules` 全部 exclude）。
 
 ### 把数据握在自己手里
 - 本地原子写入：`filesDir/notes.json`（写临时文件、同步、重命名），照片与缩略图在 `filesDir/images/`。
@@ -96,6 +105,7 @@
 
 ### 其他
 - 深色 / 浅色 / 跟随系统，选择持久化；深色不是简单反色，而是暖墨纸底 + 暗色液态玻璃。
+- 应用内更新：设置页检查 GitHub 最新 Release，展示更新说明与体积；下载完成后校验大小 / SHA-256 / 包名 / versionCode / 签名，再交给系统安装器。
 - 全屏大图查看：双指缩放、拖动、双击复位、左右切换、计数；加载时不再漏出占位渐变。
 - 动态取色贯穿四套版式；填充按钮与标签会按 WCAG AA 自动压深同色系（保持色相，不改变玻璃光学）。
 - 中文界面、系统 `return / 返回`、边到边；所有底部面板、搜索页与编辑页都按输入法 insets 避让（面板在键盘上方弹出，空间不足时内部滚动）。
@@ -138,19 +148,21 @@
 - **状态**：`ShoujiViewModel` + 不可变 `UiState`，Compose Navigation 状态机（Home / Composer / Preview / Detail / Search / Settings），`StateFlow` 驱动。
 - **持久化**：kotlinx.serialization JSON + 原子文件写；偏好设置用 SharedPreferences；无数据库、无账号、无分析 SDK、无广告 SDK。
 - **液态玻璃**：[`glassui-maven/`](glassui-maven/) 是自包含的本地 Maven 仓，包含 `miuix-glass`、`miuix-blur`、`miuix-material`、`miuix-ui` 的 `0.9.5-07186eb-SNAPSHOT` Android 工件（由 Genlue/GlassUI 的 `android-overlay` 发布而来，详见 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md)）。
-- **测试**：`kotlin.test` + JUnit4，20 个纯 JVM 单测覆盖标题/情绪/标签/取色/版式/文本归整，以及首页分页与按月归档；手工测试记录见 [测试报告](docs/TEST_REPORT.md)。
+- **测试**：`kotlin.test` + JUnit4，34 个纯 JVM 单测覆盖标题/情绪/取色/版式/文本归整、首页分页与按月归档、更新发布解析与版本比较、城市名解析与旧坐标标签识别；手工测试记录见 [测试报告](docs/TEST_REPORT.md)。
 
 ```
 app/src/main/kotlin/com/shouji/notes/
 ├─ MainActivity.kt / ShoujiApp.kt        # 入口、主题宿主与页面切换
 ├─ ShoujiViewModel.kt                    # 所有状态与意图：编辑、草稿、发布、撤销、备份、定位
 ├─ core/Models.kt                        # Note / NoteImage / Insight / 布局与色板
-├─ core/NoteIntelligence.kt              # 端侧「智能」：标题、情绪、标签、取色、版式
+├─ core/NoteIntelligence.kt              # 端侧「智能」：标题、情绪、取色、版式
+├─ core/Updates.kt                       # 更新发布解析与版本比较（纯 JVM）
 ├─ core/NoteFeed.kt                       # 首页分页 + 按月归档的纯逻辑
 ├─ data/NoteRepository.kt                # 原子 JSON 存储 + 主题偏好
 ├─ data/ImageProcessor.kt                # 解码/旋转/缩放/JPEG、缩略图、亮度/饱和度/色温/焦点/调色板
 ├─ data/BackupManager.kt                 # .shouji.zip 导出与校验型合并导入
-├─ data/LocationResolver.kt              # 定位 + 直连 BigDataCloud 反向地名 + 坐标回退
+├─ data/UpdateManager.kt                 # GitHub Release 检查、APK 下载校验与安装
+├─ data/LocationResolver.kt              # 定位 + 多源地名解析（城市名，可缓存）
 ├─ ui/theme/                             # 暖纸色/深色语义色、字体、WCAG 对比辅助
 ├─ ui/components/
 │  ├─ GlassComponents.kt                 # GlassUI glassEffect 封装：胶囊、圆钮、玻璃底、对比色
@@ -159,8 +171,10 @@ app/src/main/kotlin/com/shouji/notes/
 │  ├─ NoteArtwork.kt                     # 四种版式的精排渲染 + 定位行
 │  ├─ SmartImage.kt / AmbientBackground.kt / ShoujiIcons.kt
 └─ ui/screens/                           # Home / Composer / Detail / Search / Settings
-app/src/test/kotlin/…/NoteIntelligenceTest.kt   # 18 个端侧智能单测
+app/src/test/kotlin/…/NoteIntelligenceTest.kt   # 17 个端侧智能单测
 app/src/test/kotlin/…/NoteFeedTest.kt          # 2 个分页 / 归档单测
+app/src/test/kotlin/…/UpdateLogicTest.kt       # 8 个更新解析 / 版本比较单测
+app/src/test/kotlin/…/LocationNameTest.kt      # 7 个城市名 / 旧坐标标签单测
 tools/                                   # make_icons.py、ui.py 等开发/测试脚本（不进 APK）
 design/                                  # 用户提供的源图标、各形态图标与预览
 samples/                                 # 示例照片、示例备份、真实导出备份
@@ -172,12 +186,11 @@ reference/                               # 开发过程材料：GlassUI 参考�
 
 ### 端侧智能怎么工作
 `NoteIntelligence.analyze()` 是一个确定性的、可解释的中文写作 + 图像特征启发式引擎：
-1. **归一化**：去多余空行，识别显式 `#标签`，保留原文不改写。
+1. **归一化**：去多余空行，保留原文不改写。
 2. **情绪**：按线索词加权（如「什么也不做 / 发呆 / 刚刚好」→ 松弛，「晚霞 / 风也软软 / 没那么糟」→ 治愈，「好烦 / 难受 / 受不了」→ 感怀），并受照片亮度/冷暖/饱和度影响；有照片时用色彩补足，两者都没有线索时默认「日常」，不会因为优先级排序被误判成「治愈」。
 3. **标题**：先清理口语句子（去掉「今天 / 但是 / 感觉 / 终于 / 希望…」等开头与语气词），再收敛句式（「空气好清新 → 清新的空气」「第一次尝试做… → 第一次做…」「看了一场电影 → 看一场电影」），然后用主体词、地点、修饰词、文本里的时段（清晨 / 深夜 / 午后…）与轻量活动组合拟题（如「下班路上的粉橘色晚霞」「清晨的雾气」「窗台的多肉」「海边的明信片」「周末爬山」）；没有主体可组合时才用清理后的短句；「好累」「下雨了」「晚安」等短句直接以原句为题，纯语气词回退到按心情 / 时段的兜底标题。
-4. **标签**：最多 3 个，显式 #标签 优先，再从主体词与图片意象补足。
-5. **配色**：从照片的主色/氛围光 + 情绪基色落到 10 个纸感强调色之一（晚霞橘、蜂蜜金、陶土棕、玫瑰茶、鼠尾草、松石青、海盐蓝、暮山蓝、鸢尾紫、墨石灰）；没照片时用情绪色。
-6. **版式**：照片数量、纵向/横向、明暗与冷暖、文字长度、情绪共同决定推荐——多张暖调高饱和照片 → 手账拼贴；横图、文字多、情绪安静 / 晚霞 → 杂志感；竖图或单张氛围照 + 中短文字 → 明信片；纯文字或文字为主 → 留白札记。用户随时可以轮换并保存。
+4. **配色**：从照片的主色/氛围光 + 情绪基色落到 10 个纸感强调色之一（晚霞橘、蜂蜜金、陶土棕、玫瑰茶、鼠尾草、松石青、海盐蓝、暮山蓝、鸢尾紫、墨石灰）；没照片时用情绪色。
+5. **版式**：照片数量、纵向/横向、明暗与冷暖、文字长度、情绪共同决定推荐——多张暖调高饱和照片 → 手账拼贴；横图、文字多、情绪安静 / 晚霞 → 杂志感；竖图或单张氛围照 + 中短文字 → 明信片；纯文字或文字为主 → 留白札记。用户随时可以轮换并保存。
 
 所有计算在进程内完成，无模型文件下载、无网络调用、无内容上传；换一台设备、同一输入得到同样结果。
 
@@ -190,7 +203,7 @@ reference/                               # 开发过程材料：GlassUI 参考�
     "notes": [{
       "id": "…", "createdAt": 1798348800000, "updatedAt": 1798348800000,
       "title": "清晨的山雾", "body": "…", "layout": "POSTCARD",
-      "moodKey": "calm", "moodLabel": "宁静", "tags": ["山雾", "清晨"], "accent": 4283726740,
+      "moodKey": "calm", "moodLabel": "宁静", "accent": 4283726740,
       "isFavorite": false, "isDraft": false, "titleEdited": false,
       "locationName": "大连市 · 长海县", "latitude": 39.237256, "longitude": 123.150032,
       "images": [{ "id": "demo_road" }]
@@ -232,7 +245,7 @@ $env:JAVA_HOME = "C:\path\to\jdk-21"
 
 ### 自动发布（GitHub Actions）
 
-- 推送形如 `v1.0.1` 的 tag 会触发 [`.github/workflows/release.yml`](.github/workflows/release.yml)：JDK 21 + SDK Platform 37.2 + build-tools 37.0.0 → 20 个单测 → `assembleRelease` → `apksigner` 校验 → 上传 `shouji-v<tag>.apk`、`SHA256SUMS.txt`、`shouji-demo-backup.zip` 并创建 / 更新 GitHub Release（设为 latest）。
+- 推送形如 `v1.0.2` 的 tag 会触发 [`.github/workflows/release.yml`](.github/workflows/release.yml)：JDK 21 + SDK Platform 37.2 + build-tools 37.0.0 → 34 个单测 → `assembleRelease` → `apksigner` 校验 → 上传 `shouji-v<tag>.apk`、`SHA256SUMS.txt`、`shouji-demo-backup.zip` 并创建 / 更新 GitHub Release（设为 latest）。
 - 手动 `workflow_dispatch` 只构建并上传 Actions artifact，不创建 Release，方便先试跑；tag 与 `versionName` 不一致会直接失败。
 - 签名 Secrets：`SHOUJI_KEYSTORE_B64`（与 v1.0.0 相同的 debug 证书 keystore，base64）、`SHOUJI_KEYSTORE_PASSWORD`、`SHOUJI_KEY_ALIAS`、`SHOUJI_KEY_PASSWORD`；缺失时回退到 runner 默认 debug key（仅适合试跑，不保证覆盖升级）。
 
@@ -240,7 +253,8 @@ $env:JAVA_HOME = "C:\path\to\jdk-21"
 
 ## 验证摘要
 
-- **单测**：`NoteIntelligenceTest` 18 + `NoteFeedTest` 2，共 20 / 20 通过（0 失败、0 跳过）。
+- **单测**：`NoteIntelligenceTest` 17 + `NoteFeedTest` 2 + `UpdateLogicTest` 8 + `LocationNameTest` 7，共 34 / 34 通过（0 失败、0 跳过）。
+- **2026-12-27 后续调整轮**：MuMu Android 15（API 35）上以 debug 包实测：新建手记先弹标题面板、空标题保存与预览、点「智能」生成「下班路上的晚霞」、发布后预览 / 详情 / 首页不再出现标签与「手记会这样读」；首页「改文字」套用预设并保存生效；标题步骤结束后自动弹出定位权限，允许后自动定位到 大连市 · 长海县（无坐标兜底）；设置页自动 / 手动检查更新，真实命中 GitHub API 限流时界面显示「检查得太频繁了，请过一会儿再试」。release（R8 + 资源压缩，约 2.9 MB）构建成功。
 - **2026-12-27 修复轮**：MuMu Android 15 上对 release 构建验证了新标题（「清晨的雾气」「好热的天气」）、改标题面板随 IME 上移（成稿预览与详情页）、手动标题保存 / 用回智能标题、搜索列表与 Snackbar 避让、退出确认前自动收键盘、筛选胶囊弹性展开，以及 53 篇测试数据的分页加载与按月归档；证据见 [修复回归截图](docs/screenshots/fix-20261227/README.md) 与测试报告第 7 节。v1.0.1 由 tag `v1.0.1` 触发 GitHub Actions 自动构建、签名校验并发布。
 - **构建**：debug、release（R8 + 资源压缩，约 2.8 MB）均成功；release 包在模拟器上冷启动并完成首页、导入、定位、编辑、预览、导出等验证。v1.0.1 的正式发布包由 GitHub Actions 构建（单测 → assembleRelease → apksigner → GitHub Release），证书 SHA-256 与 v1.0.0 相同（`65f6ac…2c94`），可直接覆盖安装。
 - **自动发布**：[`.github/workflows/release.yml`](.github/workflows/release.yml) 在 `v*` tag 上自动发布，`workflow_dispatch` 可先试跑构建并下载 Actions artifact；本次 v1.0.1 走的就是该工作流。
@@ -250,7 +264,7 @@ $env:JAVA_HOME = "C:\path\to\jdk-21"
 - **玻璃**：底部面板文字在最终版中恢复为全对比度；关闭了 GlassUI 在 MuMu 上会产生纯白锯齿边的加色 bloom stroke，改用干净的抗锯齿细边；所有截图见上。
 - **图标**：按反馈把自适应图标内容缩小（半径 39dp → 34.5dp）并向右下移 2.2dp；圆角主图标的裁切也同步缩小约 8% 并向右下偏；单色主题图标重画为清晰的记事本 + 笔线形。
 
-未实测或仍有边界的部分请直接看 [测试报告](docs/TEST_REPORT.md) 的「未覆盖与已知边界」一节，包括：Android 17 真机 / Google 服务环境（当前是 Android 17.2 模拟器）、MuMu Android 17（厂商未提供）、系统分享面板实际发送、拒绝定位权限 / 离线时坐标回退的真机路径、API 37 模拟器上的 GNSS 地名解析、超大备份与损坏归档的边界样例、平板与横屏。
+未实测或仍有边界的部分请直接看 [测试报告](docs/TEST_REPORT.md) 的「未覆盖与已知边界」一节，以及本次调整新增的边界：拒绝定位权限后的手动重试、弱网下多个地名服务的逐级回退、应用内更新在签名一致的正式版之间真正完成覆盖安装（v1.1.0 之前没有更新入口；本地构建与 CI 发布签名不同，本次用调试包验证到下载与校验，再用 v1.1.0 之后的版本复核安装）、超大备份与损坏归档的边界样例、平板与横屏。
 
 ---
 
@@ -262,4 +276,4 @@ $env:JAVA_HOME = "C:\path\to\jdk-21"
 - [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) / [NOTICE](NOTICE)：GlassUI、Miuix、AndroidX、Compose、Kotlin、BigDataCloud 与示例照片的归属。
 - 本项目源码以 [Apache‑2.0](LICENSE) 发布；第三方组件保留各自许可。示例照片仅用于演示，来自 Unsplash，按 [Unsplash License](https://unsplash.com/license) 使用；应用本身不内置这些照片。
 
-<p align="center"><sub>把日子，记成故事。愿每一页都轻一点，暖一点。</sub></p>
+<p align="center"><sub>随手记一下。</sub></p>

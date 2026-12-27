@@ -47,6 +47,7 @@ import com.shouji.notes.ShoujiUiState
 import com.shouji.notes.ShoujiViewModel
 import com.shouji.notes.core.Note
 import com.shouji.notes.core.NoteIntelligence
+import com.shouji.notes.core.titleOrPlaceholder
 import com.shouji.notes.ui.components.AmbientBackground
 import com.shouji.notes.ui.components.ConfirmSheet
 import com.shouji.notes.ui.components.GlassIconButton
@@ -90,19 +91,10 @@ fun DetailScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showTitleEdit by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val suggestedTitle = remember(note.body, note.images, note.createdAt) {
-        NoteIntelligence.analyze(
-            body = note.body,
-            images = note.images,
-            hour = Formatters.hour(note.createdAt),
-            nowMillis = note.createdAt,
-        ).title
-    }
     val shareNote: () -> Unit = {
         val text = buildString {
-            append(note.title).append("\n\n")
+            if (note.title.isNotBlank()) append(note.title).append("\n\n")
             if (note.body.isNotBlank()) append(note.body).append("\n\n")
-            if (note.tags.isNotEmpty()) append(note.tags.joinToString(" ") { "#$it" }).append("\n")
             if (!note.locationName.isNullOrBlank()) append("此刻在：${note.locationName}\n")
             append(Formatters.dateLong(note.createdAt)).append(" · 来自「手记」")
         }
@@ -259,7 +251,7 @@ fun DetailScreen(
         ConfirmSheet(
             backdrop = backdrop,
             title = "删除这篇手记？",
-            message = "《${note.title}》将被移出本机手记。删除后的一小会儿内，可以在底部提示里点「撤销」找回。",
+            message = "《${note.titleOrPlaceholder}》将被移出本机手记。删除后的一小会儿内，可以在底部提示里点「撤销」找回。",
             primaryLabel = "删除手记",
             onPrimary = {
                 showDeleteConfirm = false
@@ -275,8 +267,6 @@ fun DetailScreen(
         TitleEditSheet(
             backdrop = backdrop,
             currentTitle = note.title,
-            suggestedTitle = suggestedTitle,
-            usingManualTitle = note.titleEdited,
             onSave = {
                 viewModel.updateNoteTitle(note.id, it)
                 showTitleEdit = false
@@ -380,7 +370,13 @@ private fun DetailMoreSheet(
             }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
-                Text(note.title, style = ShoujiType.sectionTitle.copy(fontSize = 20.sp), color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    note.titleOrPlaceholder,
+                    style = ShoujiType.sectionTitle.copy(fontSize = 20.sp),
+                    color = if (note.title.isBlank()) colors.inkFaint else colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "${Formatters.dateLong(note.createdAt)} · ${NoteIntelligence.layoutTitle(note.layout)} · ${note.images.size} 张照片",

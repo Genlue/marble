@@ -366,8 +366,6 @@ fun SolidSheetButton(
 fun TitleEditSheet(
     backdrop: Backdrop?,
     currentTitle: String,
-    suggestedTitle: String,
-    usingManualTitle: Boolean,
     onSave: (String) -> Unit,
     onUseAuto: () -> Unit,
     onDismiss: () -> Unit,
@@ -387,10 +385,10 @@ fun TitleEditSheet(
         runCatching { bringIntoViewRequester.bringIntoView() }
     }
     GlassSheet(backdrop = backdrop, onDismiss = onDismiss, modifier = modifier) {
-        Text("改个标题", style = ShoujiType.sectionTitle.copy(fontSize = 22.sp), color = colors.ink)
+        Text("起个标题", style = ShoujiType.sectionTitle.copy(fontSize = 22.sp), color = colors.ink)
         Spacer(Modifier.height(5.dp))
         Text(
-            text = "标题已由手记提炼为「$suggestedTitle」。想换个说法，也可以自己写。",
+            text = "点「智能」按内容自动起标题；点「确定」就用上面的字，留空也行。",
             style = ShoujiType.caption.copy(lineHeight = 19.sp),
             color = colors.ink.copy(alpha = 0.72f),
         )
@@ -406,7 +404,7 @@ fun TitleEditSheet(
                 .padding(horizontal = 15.dp, vertical = 12.dp),
         ) {
             if (text.isEmpty()) {
-                Text("写一个此刻的标题…", style = ShoujiType.sectionTitle.copy(fontSize = 19.sp), color = colors.inkFaint)
+                Text("写个标题，也可以留空", style = ShoujiType.sectionTitle.copy(fontSize = 19.sp), color = colors.inkFaint)
             }
             BasicTextField(
                 value = text,
@@ -418,7 +416,7 @@ fun TitleEditSheet(
                 keyboardActions = KeyboardActions(onDone = {
                     keyboard?.hide()
                     focusManager.clearFocus()
-                    if (text.isNotBlank()) onSave(text) else onUseAuto()
+                    onSave(text.trim())
                 }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
             )
@@ -434,22 +432,22 @@ fun TitleEditSheet(
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SolidSheetButton(
-                text = if (usingManualTitle) "用回智能标题" else "还是用智能标题",
+                text = "智能",
                 onClick = {
                     keyboard?.hide()
                     onUseAuto()
                 },
-                modifier = Modifier.weight(1.12f),
+                modifier = Modifier.weight(1f),
                 filled = false,
                 icon = ShoujiIcons.Sparkles,
             )
             SolidSheetButton(
-                text = "就用这个",
+                text = "确定",
                 onClick = {
                     keyboard?.hide()
-                    if (text.isNotBlank()) onSave(text) else onUseAuto()
+                    onSave(text.trim())
                 },
-                modifier = Modifier.weight(0.88f),
+                modifier = Modifier.weight(1f),
                 filled = true,
                 icon = ShoujiIcons.Check,
             )

@@ -41,6 +41,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -147,21 +148,48 @@ fun ComposerScreen(
         }
     }
 
+    // A brand-new note asks for its city automatically. With permission already granted the
+    // lookup starts right away; otherwise the permission prompt waits until the title step is
+    // closed, so the two dialogs never stack on top of each other.
+    val isNewNote = composer.noteId == null
+    var autoLocateStarted by remember(composer.createdAt) { mutableStateOf(false) }
+    var autoPermissionAsked by remember(composer.createdAt) { mutableStateOf(false) }
+    LaunchedEffect(composer.createdAt) {
+        if (isNewNote && context.hasLocationPermission()) {
+            autoLocateStarted = true
+            viewModel.locateCurrent()
+        }
+    }
+    LaunchedEffect(composer.createdAt, composer.titlePrompt) {
+        if (!isNewNote || composer.titlePrompt || autoLocateStarted) return@LaunchedEffect
+        if (context.hasLocationPermission()) {
+            autoLocateStarted = true
+            viewModel.locateCurrent()
+        } else if (!autoPermissionAsked) {
+            autoPermissionAsked = true
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             AmbientBackground(accent = accent)
             if (composer.stage == ComposerStage.EDIT) {
                 EditorContent(
                     composer = composer,
-                    insight = insight,
                     accent = accent,
-                    layout = layout,
                     title = title,
                     onTextChange = viewModel::updateComposerText,
                     onAddPhoto = launchPicker,
                     onRemovePhoto = viewModel::removeComposerImage,
                     onLocate = requestLocation,
                     onClearLocation = viewModel::clearComposerLocation,
+                    onEditTitle = { showTitleEdit = true },
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -237,8 +265,6 @@ fun ComposerScreen(
         TitleEditSheet(
             backdrop = backdrop,
             currentTitle = title,
-            suggestedTitle = insight.title,
-            usingManualTitle = composer.manualTitle != null,
             onSave = {
                 viewModel.setManualTitle(it)
                 showTitleEdit = false
@@ -248,6 +274,16 @@ fun ComposerScreen(
                 showTitleEdit = false
             },
             onDismiss = { showTitleEdit = false },
+        )
+    }
+    if (composer.titlePrompt) {
+        // First step of a new note: choose between a smart title and whatever is typed here.
+        TitleEditSheet(
+            backdrop = backdrop,
+            currentTitle = "",
+            onSave = { viewModel.setManualTitle(it) },
+            onUseAuto = { viewModel.setManualTitle(null) },
+            onDismiss = viewModel::dismissTitlePrompt,
         )
     }
     val viewing = viewerIndex
@@ -409,15 +445,14 @@ private fun ComposerSnackbar(
 @Composable
 private fun EditorContent(
     composer: ComposerState,
-    insight: Insight,
     accent: Color,
-    layout: NoteLayout,
     title: String,
     onTextChange: (String) -> Unit,
     onAddPhoto: () -> Unit,
     onRemovePhoto: (Int) -> Unit,
     onLocate: () -> Unit,
     onClearLocation: () -> Unit,
+    onEditTitle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = ShoujiTheme.colors
@@ -473,6 +508,13 @@ private fun EditorContent(
                     onClear = onClearLocation,
                 )
                 Spacer(Modifier.height(12.dp))
+                TitleRow(
+                    title = title,
+                    isAuto = composer.manualTitle == null,
+                    accent = accent,
+                    onClick = onEditTitle,
+                )
+                Spacer(Modifier.height(14.dp))
 
                 PhotoEditorCard(
                     images = composer.images,
@@ -489,16 +531,6 @@ private fun EditorContent(
                     onTextChange = onTextChange,
                 )
                 Spacer(Modifier.height(14.dp))
-                LiveInsightCard(
-                    insight = insight,
-                    accent = accent,
-                    layout = layout,
-                    title = title,
-                    hasContent = composer.hasContent,
-                    hasManualTitle = composer.manualTitle != null,
-                    hasImages = composer.images.isNotEmpty(),
-                )
-                Spacer(Modifier.height(8.dp))
                 Text(
                     text = "怎么写都可以：一句话、一段碎碎念，或者只放照片。",
                     style = ShoujiType.caption,
@@ -605,6 +637,63 @@ private fun LocationBar(
                 color = accent.copy(alpha = if (locating) 0.55f else 1f),
                 maxLines = 1,
             )
+        }
+    }
+}
+
+@Composable
+private fun TitleRow(
+    title: String,
+    isAuto: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    val colors = ShoujiTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    EditorCard {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    onClickLabel = "编辑标题",
+                    onClick = onClick,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(accent.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(ShoujiIcons.Pencil, null, tint = accent, modifier = Modifier.size(17.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (isAuto) "标题 · 智能" else "标题",
+                        style = ShoujiType.micro.copy(fontSize = 10.sp, letterSpacing = 0.8.sp),
+                        color = colors.inkFaint,
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = title.ifBlank { "空标题" },
+                    style = if (title.isBlank()) {
+                        ShoujiType.bodySmall.copy(fontSize = 14.sp)
+                    } else {
+                        ShoujiType.sectionTitle.copy(fontSize = 19.sp, lineHeight = 26.sp)
+                    },
+                    color = if (title.isBlank()) colors.inkFaint else colors.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("改", style = ShoujiType.caption.copy(fontWeight = FontWeight.SemiBold), color = accent)
+            Spacer(Modifier.width(3.dp))
+            Icon(ShoujiIcons.ChevronRight, null, tint = accent, modifier = Modifier.size(15.dp))
         }
     }
 }
@@ -859,140 +948,12 @@ private fun WritingCard(
         }
         Spacer(Modifier.height(9.dp))
         Text(
-            text = "不必工整，像平时说话一样就好。标题和标点，手记会悄悄帮你理顺。",
+            text = "不用写得工整，像平时说话一样就好。",
             style = ShoujiType.caption.copy(lineHeight = 17.sp),
             color = colors.inkFaint,
         )
     }
 }
-
-@Composable
-private fun LiveInsightCard(
-    insight: Insight,
-    accent: Color,
-    layout: NoteLayout,
-    title: String,
-    hasContent: Boolean,
-    hasManualTitle: Boolean,
-    hasImages: Boolean,
-) {
-    val colors = ShoujiTheme.colors
-    val shape = RoundedCornerShape(28.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.card.copy(alpha = if (colors.isDark) 0.93f else 0.95f))
-            .border(1.dp, accent.copy(alpha = 0.20f), shape)
-            .padding(horizontal = 17.dp, vertical = 16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(31.dp).clip(CircleShape).background(accent.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(ShoujiIcons.Sparkles, null, tint = accent, modifier = Modifier.size(17.dp))
-            }
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                Text("手记会这样读", style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp), color = colors.ink)
-                Text("边写边看，端侧实时分析", style = ShoujiType.caption.copy(fontSize = 10.5.sp), color = colors.inkFaint)
-            }
-            Box(
-                Modifier.clip(CircleShape).background(accent.copy(alpha = 0.11f)).padding(horizontal = 9.dp, vertical = 4.dp),
-            ) {
-                Text("端侧智能", style = ShoujiType.caption.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold), color = accent)
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        if (!hasContent) {
-            Text(
-                text = "先放一张照片，或随手写几句。\n标题、心情、配色和版式会自动出现在这里。",
-                style = ShoujiType.bodySmall.copy(lineHeight = 23.sp),
-                color = colors.inkSoft,
-            )
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (hasManualTitle) "你起的标题" else "替你拟好的标题",
-                    style = ShoujiType.micro.copy(letterSpacing = 1.0.sp),
-                    color = colors.inkFaint,
-                )
-                Spacer(Modifier.width(6.dp))
-                Box(Modifier.width(16.dp).height(1.dp).background(colors.inkFaint.copy(alpha = 0.45f)))
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = title,
-                style = ShoujiType.sectionTitle.copy(fontSize = 21.sp, lineHeight = 29.sp),
-                color = colors.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(12.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                AccentTag(text = insight.moodLabel, accent = accent, filled = true)
-                insight.tags.take(3).forEach { tag ->
-                    Text("#$tag", style = ShoujiType.caption.copy(fontWeight = FontWeight.Medium), color = colors.inkSoft, maxLines = 1)
-                }
-            }
-            Spacer(Modifier.height(13.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline.copy(alpha = 0.72f)))
-            Spacer(Modifier.height(11.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(ShoujiIcons.Refresh, null, tint = accent, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "${NoteIntelligence.layoutTitle(layout)} · ${NoteIntelligence.layoutCaption(layout)}",
-                    style = ShoujiType.caption.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                    color = colors.inkSoft,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val swatches = buildList {
-                    add(insight.accent)
-                    addAll(if (hasImages) emptyList() else listOf(colors.sage.toArgbLong(), colors.lilac.toArgbLong()))
-                }
-                swatches.distinct().forEach { value ->
-                    Box(
-                        Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(Color(value.toInt()))
-                            .border(1.dp, colors.card.copy(alpha = 0.65f), CircleShape),
-                    )
-                    Spacer(Modifier.width(5.dp))
-                }
-                Spacer(Modifier.width(3.dp))
-                Text(
-                    text = "${insight.accentName}${if (hasImages) " · 取自照片" else " · 由心情选的色"}",
-                    style = ShoujiType.caption.copy(fontSize = 10.5.sp),
-                    color = colors.inkFaint,
-                )
-                Spacer(Modifier.weight(1f))
-                Icon(ShoujiIcons.Shield, null, tint = colors.inkFaint, modifier = Modifier.size(11.dp))
-                Spacer(Modifier.width(3.dp))
-                Text("不联网", style = ShoujiType.caption.copy(fontSize = 10.5.sp), color = colors.inkFaint)
-            }
-        }
-        if (!hasContent) {
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(ShoujiIcons.Shield, null, tint = colors.inkFaint, modifier = Modifier.size(12.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("本地分析 · 不联网 · 不上传任何内容", style = ShoujiType.caption.copy(fontSize = 10.5.sp), color = colors.inkFaint)
-            }
-        }
-    }
-}
-
-private fun Color.toArgbLong(): Long =
-    (0xFFL shl 24) or (red * 255).toInt().toLong().shl(16) or (green * 255).toInt().toLong().shl(8) or (blue * 255).toInt().toLong()
 
 @Composable
 private fun PreviewContent(
@@ -1074,21 +1035,11 @@ private fun PreviewContent(
                         style = ShoujiType.italic.copy(fontSize = 18.sp, lineHeight = 29.sp),
                         color = colors.ink,
                     )
-                    Spacer(Modifier.height(9.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        note.tags.take(3).forEach { tag ->
-                            Box(
-                                Modifier.clip(CircleShape).background(accent.copy(alpha = 0.10f)).padding(horizontal = 9.dp, vertical = 4.dp),
-                            ) {
-                                Text("#$tag", style = ShoujiType.caption.copy(fontWeight = FontWeight.Medium), color = accent)
-                            }
-                        }
-                    }
                     Spacer(Modifier.height(13.dp))
                     Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline.copy(alpha = 0.72f)))
                     Spacer(Modifier.height(11.dp))
                     Text(
-                        text = "${NoteIntelligence.layoutTitle(layout)}：${NoteIntelligence.layoutCaption(layout)}。配色取自${if (note.images.isNotEmpty()) "照片里的主色" else "此刻的心情"}，标题提炼自你的随手记录。",
+                        text = "${NoteIntelligence.layoutTitle(layout)}：${NoteIntelligence.layoutCaption(layout)}。配色取自${if (note.images.isNotEmpty()) "照片里的主色" else "此刻的心情"}。",
                         style = ShoujiType.caption.copy(lineHeight = 19.sp),
                         color = colors.inkSoft,
                     )

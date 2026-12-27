@@ -1,14 +1,18 @@
 package com.shouji.notes
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.shouji.notes.core.Insight
+import com.shouji.notes.core.HomeCopy
+import com.shouji.notes.core.HomeCopyPresets
 import com.shouji.notes.core.Note
 import com.shouji.notes.core.NoteImage
 import com.shouji.notes.core.NoteIntelligence
 import com.shouji.notes.core.NoteLayout
+import com.shouji.notes.core.UpdateState
 import com.shouji.notes.data.BackupException
 import com.shouji.notes.data.BackupManager
 import com.shouji.notes.data.ExportSummary
@@ -18,6 +22,8 @@ import com.shouji.notes.data.LocationResolver
 import com.shouji.notes.data.NoteRepository
 import com.shouji.notes.data.SettingsStore
 import com.shouji.notes.data.ThemeMode
+import com.shouji.notes.data.UpdateException
+import com.shouji.notes.data.UpdateManager
 import com.shouji.notes.ui.util.Formatters
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class HomeFilter(val label: String) {
     ALL("全部"),
@@ -50,6 +57,8 @@ data class ComposerState(
     val text: String = "",
     val images: List<NoteImage> = emptyList(),
     val manualTitle: String? = null,
+    /** True while the "first step" title panel is waiting for a choice. */
+    val titlePrompt: Boolean = false,
     val layoutOverride: NoteLayout? = null,
     val stage: ComposerStage = ComposerStage.EDIT,
     val isEditingPublished: Boolean = false,
@@ -62,12 +71,18 @@ data class ComposerState(
     val longitude: Double? = null,
     val locating: Boolean = false,
 ) {
-    val isDirty: Boolean get() = signature(text, images, locationName) != initialSignature
+    val isDirty: Boolean get() = signature(text, images, locationName, manualTitle) != initialSignature
     val hasContent: Boolean get() = text.isNotBlank() || images.isNotEmpty()
 
     companion object {
-        fun signature(text: String, images: List<NoteImage>, locationName: String? = null): String =
-            text.trim() + "\u0001" + images.joinToString(",") { it.id } + "\u0001" + (locationName ?: "")
+        fun signature(
+            text: String,
+            images: List<NoteImage>,
+            locationName: String? = null,
+            manualTitle: String? = null,
+        ): String =
+            text.trim() + "\u0001" + images.joinToString(",") { it.id } + "\u0001" + (locationName ?: "") +
+                "\u0001" + (manualTitle ?: "\u0000auto")
     }
 }
 
@@ -86,11 +101,14 @@ data class ShoujiUiState(
     val ready: Boolean = false,
     val notes: List<Note> = emptyList(),
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val homeTitle: String = HomeCopyPresets.Default.title,
+    val homeSubtitle: String = HomeCopyPresets.Default.subtitle,
     val filter: HomeFilter = HomeFilter.ALL,
     val screen: ShoujiScreen = ShoujiScreen.Home,
     val composer: ComposerState? = null,
     val snackbar: SnackbarMessage? = null,
     val busy: BusyKind? = null,
+    val update: UpdateState = UpdateState.Idle,
 ) {
     val published: List<Note> get() = notes.filter { !it.isDraft }
     val drafts: List<Note> get() = notes.filter { it.isDraft }
@@ -102,6 +120,7 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
     private val settings = SettingsStore(application)
     private val backups = BackupManager(application, processor)
     private val locations = LocationResolver(application)
+    private val updates = UpdateManager(application)
 
     private val _uiState = MutableStateFlow(ShoujiUiState())
     val uiState: StateFlow<ShoujiUiState> = _uiState.asStateFlow()
@@ -113,9 +132,19 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(Dispatchers.IO) {
             val loaded = repository.load()
             val mode = settings.themeMode()
+            val copy = settings.homeCopy() ?: HomeCopyPresets.Default
             val referenced = loaded.flatMap { it.images }.map { it.id }.toSet()
             runCatching { processor.cleanupOrphans(referenced) }
-            _uiState.update { it.copy(ready = true, notes = loaded, themeMode = mode) }
+            _uiState.update {
+                it.copy(
+                    ready = true,
+                    notes = loaded,
+                    themeMode = mode,
+                    homeTitle = copy.title,
+                    homeSubtitle = copy.subtitle,
+                )
+            }
+            if (updates.shouldAutoCheck()) checkForUpdate(manual = false)
         }
     }
 
@@ -132,7 +161,7 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
         composer.layoutOverride ?: insight.layout
 
     fun displayTitle(composer: ComposerState, insight: Insight = insightFor(composer)): String =
-        composer.manualTitle?.takeIf { it.isNotBlank() } ?: insight.title
+        composer.manualTitle ?: insight.title
 
     // ---- Navigation ----------------------------------------------------------
 
@@ -141,7 +170,8 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
         val composer = ComposerState(
             createdAt = System.currentTimeMillis(),
             stage = ComposerStage.EDIT,
-            initialSignature = ComposerState.signature("", emptyList(), null),
+            titlePrompt = true,
+            initialSignature = ComposerState.signature("", emptyList(), null, null),
         )
         _uiState.update { it.copy(screen = ShoujiScreen.Composer, composer = composer) }
     }
@@ -158,17 +188,18 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         pendingDeleted = null
+        val manualTitle = note.title.takeIf { note.titleEdited }
         val composer = ComposerState(
             noteId = note.id,
             createdAt = note.createdAt,
             text = note.body,
             images = note.images,
-            manualTitle = note.title.takeIf { note.titleEdited },
+            manualTitle = manualTitle,
             layoutOverride = note.layout.takeIf { fromPublished || note.isDraft },
             stage = ComposerStage.EDIT,
             isEditingPublished = !note.isDraft,
             isFavorite = note.isFavorite,
-            initialSignature = ComposerState.signature(note.body, note.images, note.locationName),
+            initialSignature = ComposerState.signature(note.body, note.images, note.locationName, manualTitle),
             locationName = note.locationName,
             latitude = note.latitude,
             longitude = note.longitude,
@@ -288,14 +319,25 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setManualTitle(title: String?) = updateComposer { composer ->
-        val clean = title?.trim()?.take(MAX_TITLE_LENGTH)?.takeIf { it.isNotEmpty() }
-        composer.copy(manualTitle = clean, exitPrompt = false)
+        // null = let the on-device title picker decide; "" = deliberately empty title.
+        val clean = title?.trim()?.take(MAX_TITLE_LENGTH)
+        composer.copy(manualTitle = clean, titlePrompt = false, exitPrompt = false)
+    }
+
+    fun dismissTitlePrompt() = updateComposer { it.copy(titlePrompt = false) }
+
+    fun setHomeCopy(title: String, subtitle: String) {
+        val copy = HomeCopy(HomeCopyPresets.cleanTitle(title), HomeCopyPresets.cleanSubtitle(subtitle))
+        settings.setHomeCopy(copy.title, copy.subtitle)
+        _uiState.update { it.copy(homeTitle = copy.title, homeSubtitle = copy.subtitle) }
+        showSnackbar("首页文字已保存")
     }
 
     fun locateCurrent() {
         val current = _uiState.value.composer ?: return
         if (current.locating) return
-        val sessionNoteId = current.noteId
+        // createdAt identifies this composer session, including brand-new notes (noteId == null).
+        val sessionCreatedAt = current.createdAt
         updateComposer { it.copy(locating = true) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -303,7 +345,7 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
                 var applied = false
                 _uiState.update { state ->
                     val c = state.composer
-                    if (c != null && c.noteId == sessionNoteId) {
+                    if (c != null && c.createdAt == sessionCreatedAt) {
                         applied = true
                         state.copy(
                             composer = c.copy(
@@ -319,19 +361,19 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 if (applied) showSnackbar("已定位到 ${resolved.name}")
             } catch (e: LocationException) {
-                updateComposerLocating(sessionNoteId, false)
+                updateComposerLocating(sessionCreatedAt, false)
                 showSnackbar(e.message ?: "定位失败，请稍后再试", error = true)
             } catch (_: Throwable) {
-                updateComposerLocating(sessionNoteId, false)
+                updateComposerLocating(sessionCreatedAt, false)
                 showSnackbar("定位失败，请稍后再试", error = true)
             }
         }
     }
 
-    private fun updateComposerLocating(sessionNoteId: String?, locating: Boolean) {
+    private fun updateComposerLocating(sessionCreatedAt: Long, locating: Boolean) {
         _uiState.update { state ->
             val c = state.composer
-            if (c != null && c.noteId == sessionNoteId) state.copy(composer = c.copy(locating = locating)) else state
+            if (c != null && c.createdAt == sessionCreatedAt) state.copy(composer = c.copy(locating = locating)) else state
         }
     }
 
@@ -353,17 +395,16 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
             id = existing?.id ?: newId(),
             createdAt = existing?.createdAt ?: composer.createdAt,
             updatedAt = now,
-            title = displayTitle(composer, insight).take(MAX_TITLE_LENGTH).ifBlank { insight.title },
+            title = displayTitle(composer, insight).take(MAX_TITLE_LENGTH),
             body = insight.body.take(MAX_TEXT_LENGTH),
             images = composer.images,
             moodKey = insight.moodKey,
             moodLabel = insight.moodLabel,
-            tags = insight.tags,
             layout = currentLayout(composer, insight),
             accent = insight.accent,
             isFavorite = existing?.isFavorite ?: composer.isFavorite,
             isDraft = draft,
-            titleEdited = !composer.manualTitle.isNullOrBlank(),
+            titleEdited = composer.manualTitle != null,
             locationName = composer.locationName?.trim()?.take(40)?.takeIf { it.isNotEmpty() },
             latitude = composer.latitude,
             longitude = composer.longitude,
@@ -487,7 +528,6 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateNoteTitle(noteId: String, title: String) {
         val clean = title.trim().take(MAX_TITLE_LENGTH)
-        if (clean.isBlank()) return
         viewModelScope.launch(Dispatchers.IO) {
             val before = _uiState.value.notes
             val updated = before.map {
@@ -524,6 +564,115 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
                 showSnackbar("保存失败，请再试一次", error = true)
             }
         }
+    }
+
+    // ---- Settings & backup ---------------------------------------------------
+
+    // ---- App updates ---------------------------------------------------------
+
+    fun checkForUpdate(manual: Boolean = true) {
+        val current = _uiState.value.update
+        if (current is UpdateState.Checking || current is UpdateState.Downloading) {
+            if (manual && current is UpdateState.Downloading) showSnackbar("更新正在下载，请稍候")
+            return
+        }
+        if (current is UpdateState.ReadyToInstall) {
+            if (manual) showSnackbar("新版本已经下载好了，可以直接安装")
+            return
+        }
+        _uiState.update { it.copy(update = UpdateState.Checking) }
+        viewModelScope.launch {
+            try {
+                val release = updates.fetchLatest(updates.currentVersionName)
+                _uiState.update {
+                    it.copy(update = if (release == null) UpdateState.UpToDate else UpdateState.Available(release))
+                }
+                if (manual) {
+                    showSnackbar(if (release == null) "已经是最新版本" else "发现新版本 v${release.versionName}")
+                }
+            } catch (e: UpdateException) {
+                _uiState.update { it.copy(update = UpdateState.Failed(e.message ?: "检查更新失败")) }
+                if (manual) showSnackbar(e.message ?: "检查更新失败", error = true)
+            } catch (_: Throwable) {
+                _uiState.update { it.copy(update = UpdateState.Failed("检查更新失败，请稍后再试")) }
+                if (manual) showSnackbar("检查更新失败，请稍后再试", error = true)
+            }
+        }
+    }
+
+    fun downloadUpdate() {
+        val update = _uiState.value.update
+        val release = when (update) {
+            is UpdateState.Available -> update.release
+            is UpdateState.Failed -> update.release
+            else -> null
+        } ?: return
+        if (update is UpdateState.Downloading) return
+        if (release.apkUrl.isNullOrBlank()) {
+            showSnackbar("这个版本没有提供安装包，请到发布页查看", error = true)
+            return
+        }
+        _uiState.update { it.copy(update = UpdateState.Downloading(release, 0L, release.apkSize)) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val file = updates.download(release) { downloaded, total ->
+                    _uiState.update { state ->
+                        val current = state.update
+                        if (current is UpdateState.Downloading) {
+                            state.copy(update = current.copy(downloaded = downloaded, total = total))
+                        } else {
+                            state
+                        }
+                    }
+                }
+                val error = updates.verifyDownloadedApk(file, release)
+                if (error != null) {
+                    file.delete()
+                    _uiState.update { it.copy(update = UpdateState.Failed(error, release)) }
+                    showSnackbar(error, error = true)
+                } else {
+                    _uiState.update { it.copy(update = UpdateState.ReadyToInstall(release, file.absolutePath)) }
+                    showSnackbar("更新已下载，点「安装更新」继续")
+                }
+            } catch (e: UpdateException) {
+                _uiState.update { it.copy(update = UpdateState.Failed(e.message ?: "下载失败，请稍后再试", release)) }
+                showSnackbar(e.message ?: "下载失败，请稍后再试", error = true)
+            } catch (_: Throwable) {
+                _uiState.update { it.copy(update = UpdateState.Failed("下载失败，请稍后再试", release)) }
+                showSnackbar("下载失败，请稍后再试", error = true)
+            }
+        }
+    }
+
+    fun installDownloadedUpdate() {
+        val update = _uiState.value.update as? UpdateState.ReadyToInstall ?: return
+        if (!updates.canInstallPackages()) {
+            showSnackbar("请先允许「安装未知应用」，再点一次安装", error = true)
+            return
+        }
+        val file = java.io.File(update.apkPath)
+        viewModelScope.launch {
+            val error = withContext(Dispatchers.IO) { updates.verifyDownloadedApk(file, update.release) }
+            if (error != null) {
+                file.delete()
+                _uiState.update { it.copy(update = UpdateState.Failed(error, update.release)) }
+                showSnackbar(error, error = true)
+                return@launch
+            }
+            val launched = runCatching {
+                getApplication<Application>().startActivity(updates.installIntent(file))
+            }.isSuccess
+            if (!launched) showSnackbar("没有找到系统的安装程序", error = true)
+        }
+    }
+
+    fun canInstallPackages(): Boolean = updates.canInstallPackages()
+
+    fun installPermissionIntent(): Intent = updates.installPermissionIntent()
+
+    fun openReleasePage(url: String?) {
+        val target = url?.takeIf { it.startsWith("https://") } ?: UpdateManager.RELEASES_PAGE
+        if (!updates.openReleasePage(target)) showSnackbar("没有找到可以打开链接的应用", error = true)
     }
 
     // ---- Settings & backup ---------------------------------------------------
