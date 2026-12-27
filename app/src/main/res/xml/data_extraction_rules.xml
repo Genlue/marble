@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
-    <!-- 手记只在用户主动导出 .shouji.zip 时离开设备，不参与云备份或换机迁移。 -->
+    <!-- 手记只在用户主动导出 .marble.zip 时离开设备，不参与云备份或换机迁移。 -->
     <cloud-backup>
         <exclude domain="root" path="." />
         <exclude domain="file" path="." />

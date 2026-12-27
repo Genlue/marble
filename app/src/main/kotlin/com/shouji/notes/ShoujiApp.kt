@@ -94,11 +94,11 @@ private fun LaunchVeil() {
         ) {
             Image(
                 painter = painterResource(R.drawable.ic_app_mark),
-                contentDescription = "手记",
+                contentDescription = "Marble",
                 modifier = Modifier.size(92.dp).clip(RoundedCornerShape(24.dp)),
             )
             Spacer(Modifier.height(18.dp))
-            Text("手记", style = ShoujiType.pageTitle.copy(fontSize = 28.sp, fontWeight = FontWeight.Bold), color = colors.ink)
+            Text("Marble", style = ShoujiType.pageTitle.copy(fontSize = 28.sp, fontWeight = FontWeight.Bold), color = colors.ink)
             Spacer(Modifier.height(5.dp))
             Text("随手记一下。", style = ShoujiType.italic.copy(fontSize = 14.sp), color = colors.inkSoft)
         }

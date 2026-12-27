@@ -96,7 +96,7 @@ fun DetailScreen(
             if (note.title.isNotBlank()) append(note.title).append("\n\n")
             if (note.body.isNotBlank()) append(note.body).append("\n\n")
             if (!note.locationName.isNullOrBlank()) append("此刻在：${note.locationName}\n")
-            append(Formatters.dateLong(note.createdAt)).append(" · 来自「手记」")
+            append(Formatters.dateLong(note.createdAt)).append(" · 来自 Marble")
         }
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -154,7 +154,7 @@ fun DetailScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (note.images.isNotEmpty()) "轻点照片可以全屏放大 · 双指缩放查看细节" else "由手记端侧智能拟题与排版 · 所有内容仅保存在本机",
+            text = if (note.images.isNotEmpty()) "轻点照片可以全屏放大 · 双指缩放查看细节" else "由 Marble 拟题与排版 · 手记保存在本机",
                             style = ShoujiType.caption,
                             color = colors.inkFaint,
                             textAlign = TextAlign.Center,
@@ -389,7 +389,7 @@ private fun DetailMoreSheet(
         Spacer(Modifier.height(14.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline.copy(alpha = 0.85f)))
         Spacer(Modifier.height(6.dp))
-        MoreActionRow(ShoujiIcons.Pencil, "改个标题", "换个更贴近此刻的说法，也可以交给手记重拟", onClick = onEditTitle)
+        MoreActionRow(ShoujiIcons.Pencil, "改个标题", "换个更贴近此刻的说法，也可以交给 Marble 重拟", onClick = onEditTitle)
         MoreActionRow(ShoujiIcons.Refresh, "换一种版式", "在杂志感、明信片、手账拼贴和留白札记间轮换", onClick = onCycleLayout)
         MoreActionRow(ShoujiIcons.Share, "分享为文字", "通过系统分享面板发给朋友", onClick = onShare)
         MoreActionRow(ShoujiIcons.Export, "前往导入导出", "备份或恢复全部手记与照片", onClick = onExportBackup)

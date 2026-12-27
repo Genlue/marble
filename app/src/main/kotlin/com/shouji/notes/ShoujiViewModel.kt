@@ -3,8 +3,10 @@ package com.shouji.notes
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.shouji.notes.core.CloudBalance
 import com.shouji.notes.core.Insight
 import com.shouji.notes.core.HomeCopy
 import com.shouji.notes.core.HomeCopyPresets
@@ -12,25 +14,42 @@ import com.shouji.notes.core.Note
 import com.shouji.notes.core.NoteImage
 import com.shouji.notes.core.NoteIntelligence
 import com.shouji.notes.core.NoteLayout
+import com.shouji.notes.core.TitleAssist
+import com.shouji.notes.core.TitleEngineMode
+import com.shouji.notes.core.TitleReasoning
 import com.shouji.notes.core.UpdateState
 import com.shouji.notes.data.BackupException
 import com.shouji.notes.data.BackupManager
+import com.shouji.notes.data.CloudTitleClient
+import com.shouji.notes.data.CloudTitleException
 import com.shouji.notes.data.ExportSummary
 import com.shouji.notes.data.ImageProcessor
+import com.shouji.notes.data.LocalModelException
+import com.shouji.notes.data.LocalModelManager
+import com.shouji.notes.data.LocalModelPausedException
+import com.shouji.notes.data.LocalTitleEngine
 import com.shouji.notes.data.LocationException
 import com.shouji.notes.data.LocationResolver
 import com.shouji.notes.data.NoteRepository
 import com.shouji.notes.data.SettingsStore
 import com.shouji.notes.data.ThemeMode
+import com.shouji.notes.data.TitleAssistant
+import com.shouji.notes.data.TitleAssistSettings
+import com.shouji.notes.data.TitleAssistStore
+import com.shouji.notes.data.TitleOutcome
 import com.shouji.notes.data.UpdateException
 import com.shouji.notes.data.UpdateManager
 import com.shouji.notes.ui.util.Formatters
+import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -70,6 +89,15 @@ data class ComposerState(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val locating: Boolean = false,
+    /** True while the title confirm sheet (opened before preview or from the title row) is showing. */
+    val titlePromptForPreview: Boolean = false,
+    val titleGenerating: Boolean = false,
+    /** Latest suggestion from the local model / cloud API / built-in heuristics, kept until confirmed. */
+    val titleSuggestion: String? = null,
+    val titleSourceNote: String? = null,
+    val titleNotice: String? = null,
+    /** Content signature for which the author already confirmed or dismissed the title step. */
+    val titleReviewedFor: String? = null,
 ) {
     val isDirty: Boolean get() = signature(text, images, locationName, manualTitle) != initialSignature
     val hasContent: Boolean get() = text.isNotBlank() || images.isNotEmpty()
@@ -83,6 +111,9 @@ data class ComposerState(
         ): String =
             text.trim() + "\u0001" + images.joinToString(",") { it.id } + "\u0001" + (locationName ?: "") +
                 "\u0001" + (manualTitle ?: "\u0000auto")
+
+        fun titleSignature(text: String, images: List<NoteImage>, locationName: String?): String =
+            text.trim() + "\u0001" + images.joinToString(",") { it.id } + "\u0001" + (locationName ?: "")
     }
 }
 
@@ -97,6 +128,52 @@ data class SnackbarMessage(
 
 enum class BusyKind { IMPORTING, EXPORTING }
 
+data class LocalModelUiState(
+    val installed: Boolean = false,
+    val installedBytes: Long = 0L,
+    val pendingBytes: Long = 0L,
+    val downloading: Boolean = false,
+    val paused: Boolean = false,
+    val fileIndex: Int = 0,
+    val fileName: String = "",
+    val fileDownloaded: Long = 0L,
+    val fileTotal: Long = 0L,
+    val totalDownloaded: Long = 0L,
+    val totalBytes: Long = LocalModelManager.TOTAL_BYTES,
+    val error: String? = null,
+)
+
+data class TitleAssistUiState(
+    val mode: TitleEngineMode = TitleEngineMode.CLOUD_FIRST,
+    val baseUrl: String = TitleAssist.DEFAULT_BASE_URL,
+    val apiKey: String? = null,
+    val model: String = "",
+    val reasoning: TitleReasoning = TitleReasoning.NONE,
+    val models: List<String> = emptyList(),
+    val modelsBaseUrl: String = "",
+    val modelsLoading: Boolean = false,
+    val modelsError: String? = null,
+    val balance: CloudBalance? = null,
+    val balanceBaseUrl: String = "",
+    val balanceLoading: Boolean = false,
+    val balanceError: String? = null,
+    val local: LocalModelUiState = LocalModelUiState(),
+) {
+    val hasApiKey: Boolean get() = !apiKey.isNullOrBlank()
+
+    val cloudConfigured: Boolean get() = hasApiKey && model.isNotBlank() && baseUrl.isNotBlank()
+
+    fun toSettings(): TitleAssistSettings = TitleAssistSettings(
+        mode = mode,
+        baseUrl = baseUrl,
+        apiKey = apiKey,
+        model = model,
+        reasoning = reasoning,
+        cachedModels = models,
+        cachedModelsBaseUrl = modelsBaseUrl,
+    )
+}
+
 data class ShoujiUiState(
     val ready: Boolean = false,
     val notes: List<Note> = emptyList(),
@@ -109,6 +186,7 @@ data class ShoujiUiState(
     val snackbar: SnackbarMessage? = null,
     val busy: BusyKind? = null,
     val update: UpdateState = UpdateState.Idle,
+    val titleAssist: TitleAssistUiState = TitleAssistUiState(),
 ) {
     val published: List<Note> get() = notes.filter { !it.isDraft }
     val drafts: List<Note> get() = notes.filter { it.isDraft }
@@ -121,18 +199,30 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
     private val backups = BackupManager(application, processor)
     private val locations = LocationResolver(application)
     private val updates = UpdateManager(application)
+    private val titleAssistStore = TitleAssistStore(application)
+    private val cloudTitles = CloudTitleClient()
+    private val localModels = LocalModelManager(application)
+    private val localTitles = LocalTitleEngine(localModels)
+    private val titleAssistant = TitleAssistant(cloudTitles, localTitles, localModels)
 
     private val _uiState = MutableStateFlow(ShoujiUiState())
     val uiState: StateFlow<ShoujiUiState> = _uiState.asStateFlow()
 
     private var pendingDeleted: Note? = null
     private var snackbarCounter = 0L
+    private var titleJob: Job? = null
+    private var titleRequestId = 0L
+    private var localDownloadJob: Job? = null
+    private var cloudModelsJob: Job? = null
+    private var cloudBalanceJob: Job? = null
+    private var lastLocalProgressAt = 0L
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             val loaded = repository.load()
             val mode = settings.themeMode()
             val copy = settings.homeCopy() ?: HomeCopyPresets.Default
+            val titleSettings = titleAssistStore.load()
             val referenced = loaded.flatMap { it.images }.map { it.id }.toSet()
             runCatching { processor.cleanupOrphans(referenced) }
             _uiState.update {
@@ -142,6 +232,16 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
                     themeMode = mode,
                     homeTitle = copy.title,
                     homeSubtitle = copy.subtitle,
+                    titleAssist = it.titleAssist.copy(
+                        mode = titleSettings.mode,
+                        baseUrl = titleSettings.baseUrl,
+                        apiKey = titleSettings.apiKey,
+                        model = titleSettings.model,
+                        reasoning = titleSettings.reasoning,
+                        models = titleSettings.cachedModels,
+                        modelsBaseUrl = titleSettings.cachedModelsBaseUrl,
+                        local = localModelState(),
+                    ),
                 )
             }
             if (updates.shouldAutoCheck()) checkForUpdate(manual = false)
@@ -170,7 +270,6 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
         val composer = ComposerState(
             createdAt = System.currentTimeMillis(),
             stage = ComposerStage.EDIT,
-            titlePrompt = true,
             initialSignature = ComposerState.signature("", emptyList(), null, null),
         )
         _uiState.update { it.copy(screen = ShoujiScreen.Composer, composer = composer) }
@@ -272,7 +371,8 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
             for (uri in selected) {
                 try {
                     imported.add(processor.importFromUri(uri))
-                } catch (_: Throwable) {
+                } catch (e: Throwable) {
+                    android.util.Log.w("Shouji", "photo import failed for " + uri, e)
                     failed++
                 }
             }
@@ -304,7 +404,22 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
     fun enterPreview() {
         val composer = _uiState.value.composer ?: return
         if (!composer.hasContent) return
-        updateComposer { it.copy(stage = ComposerStage.PREVIEW, exitPrompt = false) }
+        val signature = ComposerState.titleSignature(composer.text, composer.images, composer.locationName)
+        if (composer.manualTitle != null || composer.titleReviewedFor == signature) {
+            cancelTitleJob()
+            updateComposer {
+                it.copy(
+                    stage = ComposerStage.PREVIEW,
+                    exitPrompt = false,
+                    titlePrompt = false,
+                    titlePromptForPreview = false,
+                    titleGenerating = false,
+                )
+            }
+        } else {
+            // Title time: only when the author is ready to confirm the note, never on create.
+            openTitlePrompt(forPreview = true, generate = true)
+        }
     }
 
     fun editComposer() = updateComposer { it.copy(stage = ComposerStage.EDIT, exitPrompt = false) }
@@ -318,13 +433,197 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
         composer.copy(layoutOverride = next)
     }
 
-    fun setManualTitle(title: String?) = updateComposer { composer ->
-        // null = let the on-device title picker decide; "" = deliberately empty title.
-        val clean = title?.trim()?.take(MAX_TITLE_LENGTH)
-        composer.copy(manualTitle = clean, titlePrompt = false, exitPrompt = false)
+    fun setManualTitle(title: String?) {
+        val composer = _uiState.value.composer ?: return
+        if (title != null) {
+            confirmTitle(title)
+            return
+        }
+        cancelTitleJob()
+        val forPreview = composer.titlePromptForPreview
+        val signature = ComposerState.titleSignature(composer.text, composer.images, composer.locationName)
+        updateComposer {
+            it.copy(
+                // null = let the built-in title logic decide.
+                manualTitle = null,
+                titlePrompt = false,
+                titlePromptForPreview = false,
+                titleGenerating = false,
+                titleSuggestion = null,
+                titleSourceNote = null,
+                titleNotice = null,
+                exitPrompt = false,
+                stage = if (forPreview) ComposerStage.PREVIEW else it.stage,
+                titleReviewedFor = if (forPreview) signature else it.titleReviewedFor,
+            )
+        }
     }
 
-    fun dismissTitlePrompt() = updateComposer { it.copy(titlePrompt = false) }
+    /** Opens the title sheet from the editor / preview title row (no automatic generation). */
+    fun editTitle() {
+        val composer = _uiState.value.composer ?: return
+        cancelTitleJob()
+        updateComposer {
+            it.copy(
+                titlePrompt = true,
+                titlePromptForPreview = false,
+                titleGenerating = false,
+                titleSuggestion = null,
+                titleSourceNote = null,
+                titleNotice = null,
+                exitPrompt = false,
+            )
+        }
+    }
+
+    /** Confirms the title sheet. From the preview flow this also advances to the preview stage. */
+    fun confirmTitle(title: String) {
+        val composer = _uiState.value.composer ?: return
+        cancelTitleJob()
+        val clean = title.trim().take(MAX_TITLE_LENGTH)
+        val forPreview = composer.titlePromptForPreview
+        val signature = ComposerState.titleSignature(composer.text, composer.images, composer.locationName)
+        updateComposer { c ->
+            c.copy(
+                manualTitle = clean,
+                titlePrompt = false,
+                titlePromptForPreview = false,
+                titleGenerating = false,
+                stage = if (forPreview) ComposerStage.PREVIEW else c.stage,
+                titleReviewedFor = if (forPreview) signature else c.titleReviewedFor,
+                exitPrompt = false,
+            )
+        }
+    }
+
+    /** Dismissing the sheet (scrim / back) continues to the preview when it was opened for confirming. */
+    fun dismissTitlePrompt() {
+        val composer = _uiState.value.composer ?: return
+        cancelTitleJob()
+        val forPreview = composer.titlePromptForPreview
+        val signature = ComposerState.titleSignature(composer.text, composer.images, composer.locationName)
+        updateComposer {
+            it.copy(
+                titlePrompt = false,
+                titlePromptForPreview = false,
+                titleGenerating = false,
+                titleSuggestion = null,
+                titleSourceNote = null,
+                titleNotice = null,
+                stage = if (forPreview) ComposerStage.PREVIEW else it.stage,
+                titleReviewedFor = if (forPreview) signature else it.titleReviewedFor,
+                exitPrompt = false,
+            )
+        }
+    }
+
+    private fun openTitlePrompt(forPreview: Boolean, generate: Boolean) {
+        cancelTitleJob()
+        updateComposer {
+            it.copy(
+                titlePrompt = true,
+                titlePromptForPreview = forPreview,
+                titleGenerating = generate,
+                titleSuggestion = null,
+                titleSourceNote = null,
+                titleNotice = null,
+                exitPrompt = false,
+            )
+        }
+        if (generate) launchTitleSuggestion()
+    }
+
+    /** "换一题": asks the configured engine for a new suggestion for the same note. */
+    fun regenerateTitle() {
+        val composer = _uiState.value.composer ?: return
+        if (!composer.titlePrompt || composer.titleGenerating) return
+        launchTitleSuggestion()
+    }
+
+    /** "停止等待": keep the sheet open with the built-in heuristic title. */
+    fun stopTitleGeneration() {
+        val composer = _uiState.value.composer ?: return
+        cancelTitleJob()
+        val builtIn = insightFor(composer).title
+        updateComposer {
+            it.copy(
+                titleGenerating = false,
+                titleSuggestion = builtIn,
+                titleSourceNote = "内置拟题",
+                titleNotice = "已停止等待，先用内置标题；可以直接修改，或稍后再换一题",
+            )
+        }
+    }
+
+    private fun launchTitleSuggestion() {
+        val snapshot = _uiState.value.composer ?: return
+        cancelTitleJob()
+        val requestId = ++titleRequestId
+        val settings = _uiState.value.titleAssist.toSettings()
+        val builtIn = insightFor(snapshot).title
+        if (settings.mode == TitleEngineMode.BUILT_IN) {
+            updateComposer {
+                it.copy(
+                    titleGenerating = false,
+                    titleSuggestion = builtIn,
+                    titleSourceNote = "内置拟题",
+                    titleNotice = null,
+                )
+            }
+            return
+        }
+        updateComposer {
+            it.copy(
+                titleGenerating = true,
+                titleSuggestion = null,
+                titleSourceNote = null,
+                titleNotice = null,
+            )
+        }
+        val filesDir = getApplication<Application>().filesDir
+        val imageFiles = snapshot.images.map { File(File(filesDir, "images"), it.id + ".jpg") }
+        titleJob = viewModelScope.launch {
+            val outcome = try {
+                titleAssistant.suggest(
+                    body = snapshot.text,
+                    locationName = snapshot.locationName,
+                    imageFiles = imageFiles,
+                    totalImages = snapshot.images.size,
+                    builtInTitle = builtIn,
+                    settings = settings,
+                    isCancelled = { requestId != titleRequestId || !isActive },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                TitleOutcome(builtIn, "内置拟题", "拟题失败（" + (e.message ?: "未知原因") + "），先用内置标题")
+            }
+            if (requestId != titleRequestId) return@launch
+            _uiState.update { state ->
+                val c = state.composer
+                if (c == null || c.createdAt != snapshot.createdAt) {
+                    state
+                } else {
+                    state.copy(
+                        composer = c.copy(
+                            titleGenerating = false,
+                            titleSuggestion = outcome.title,
+                            titleSourceNote = outcome.sourceLabel,
+                            titleNotice = outcome.notice,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun cancelTitleJob() {
+        titleRequestId++
+        titleJob?.cancel()
+        titleJob = null
+        runCatching { localTitles.cancel() }
+        cloudTitles.cancelActive()
+    }
 
     fun setHomeCopy(title: String, subtitle: String) {
         val copy = HomeCopy(HomeCopyPresets.cleanTitle(title), HomeCopyPresets.cleanSubtitle(subtitle))
@@ -559,7 +858,7 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 repository.save(updated)
                 _uiState.update { it.copy(notes = updated) }
-                showSnackbar("已用回手记提炼的标题")
+                showSnackbar("已用回内置智能拟的标题")
             } catch (_: Throwable) {
                 showSnackbar("保存失败，请再试一次", error = true)
             }
@@ -680,6 +979,285 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
     fun setThemeMode(mode: ThemeMode) {
         settings.setThemeMode(mode)
         _uiState.update { it.copy(themeMode = mode) }
+    }
+
+    // ---- Title assistant: cloud API & local model ---------------------------
+
+    private fun localModelState(): LocalModelUiState {
+        val installed = localModels.isDownloaded()
+        return LocalModelUiState(
+            installed = installed,
+            installedBytes = localModels.installedBytes(),
+            pendingBytes = if (installed) 0L else localModels.pendingBytes(),
+            totalBytes = LocalModelManager.TOTAL_BYTES,
+        )
+    }
+
+    fun setTitleEngineMode(mode: TitleEngineMode) {
+        titleAssistStore.saveMode(mode)
+        _uiState.update { it.copy(titleAssist = it.titleAssist.copy(mode = mode)) }
+    }
+
+    /**
+     * Saves the cloud API settings. A blank [apiKey] keeps the stored key; [clearKey] removes it.
+     * Returns false when the input is incomplete so the settings sheet can stay open.
+     */
+    fun saveCloudTitleConfig(
+        baseUrlRaw: String,
+        apiKey: String?,
+        model: String,
+        reasoning: TitleReasoning,
+        clearKey: Boolean = false,
+    ): Boolean {
+        val base = TitleAssist.normalizeBaseUrl(baseUrlRaw)
+        if (base == null) {
+            showSnackbar("Base URL 格式不对，需要以 http:// 或 https:// 开头", error = true)
+            return false
+        }
+        val cleanModel = model.trim()
+        if (cleanModel.isEmpty()) {
+            showSnackbar("请先获取并选择一个模型", error = true)
+            return false
+        }
+        val current = _uiState.value.titleAssist
+        val suppliedKey = apiKey?.trim()?.takeIf { it.isNotEmpty() }
+        if (!clearKey && suppliedKey == null && current.apiKey.isNullOrBlank()) {
+            showSnackbar("请填写 API Key", error = true)
+            return false
+        }
+        titleAssistStore.saveCloud(base, suppliedKey, cleanModel, reasoning)
+        if (clearKey) titleAssistStore.clearApiKey()
+        val savedKey = when {
+            clearKey -> null
+            suppliedKey != null -> suppliedKey
+            else -> current.apiKey
+        }
+        _uiState.update { state ->
+            state.copy(
+                titleAssist = state.titleAssist.copy(
+                    baseUrl = base,
+                    apiKey = savedKey,
+                    model = cleanModel,
+                    reasoning = reasoning,
+                ),
+            )
+        }
+        showSnackbar("外部 API 设置已保存")
+        return true
+    }
+
+    fun fetchTitleModels(baseUrlRaw: String, apiKeyRaw: String?) {
+        val base = TitleAssist.normalizeBaseUrl(baseUrlRaw)
+        if (base == null) {
+            showSnackbar("Base URL 格式不对，需要以 http:// 或 https:// 开头", error = true)
+            return
+        }
+        val key = apiKeyRaw?.trim()?.takeIf { it.isNotEmpty() } ?: _uiState.value.titleAssist.apiKey
+        if (key.isNullOrBlank()) {
+            showSnackbar("请先填写 API Key", error = true)
+            return
+        }
+        if (_uiState.value.titleAssist.modelsLoading) return
+        _uiState.update { it.copy(titleAssist = it.titleAssist.copy(modelsLoading = true, modelsError = null)) }
+        cloudModelsJob?.cancel()
+        cloudModelsJob = viewModelScope.launch {
+            try {
+                val models = cloudTitles.fetchModels(base, key)
+                titleAssistStore.saveCachedModels(base, models)
+                _uiState.update { state ->
+                    state.copy(
+                        titleAssist = state.titleAssist.copy(
+                            models = models,
+                            modelsBaseUrl = base,
+                            modelsLoading = false,
+                            modelsError = null,
+                        ),
+                    )
+                }
+                if (models.isEmpty()) showSnackbar("接口没有返回任何模型", error = true)
+                else showSnackbar("获取到 " + models.size + " 个模型，点一个来选")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: CloudTitleException) {
+                _uiState.update { state ->
+                    state.copy(titleAssist = state.titleAssist.copy(modelsLoading = false, modelsError = e.message ?: "获取模型失败"))
+                }
+                showSnackbar(e.message ?: "获取模型失败", error = true)
+            } catch (_: Throwable) {
+                _uiState.update { state ->
+                    state.copy(titleAssist = state.titleAssist.copy(modelsLoading = false, modelsError = "获取模型失败，请检查网络和接口地址"))
+                }
+                showSnackbar("获取模型失败，请检查网络和接口地址", error = true)
+            }
+        }
+    }
+
+    fun fetchCloudBalance(baseUrlRaw: String, apiKeyRaw: String?) {
+        val base = TitleAssist.normalizeBaseUrl(baseUrlRaw)
+        if (base == null) {
+            showSnackbar("Base URL 格式不对，需要以 http:// 或 https:// 开头", error = true)
+            return
+        }
+        val key = apiKeyRaw?.trim()?.takeIf { it.isNotEmpty() } ?: _uiState.value.titleAssist.apiKey
+        if (key.isNullOrBlank()) {
+            showSnackbar("请先填写 API Key", error = true)
+            return
+        }
+        if (_uiState.value.titleAssist.balanceLoading) return
+        _uiState.update { it.copy(titleAssist = it.titleAssist.copy(balanceLoading = true, balanceError = null)) }
+        cloudBalanceJob?.cancel()
+        cloudBalanceJob = viewModelScope.launch {
+            try {
+                val balance = cloudTitles.fetchBalance(base, key)
+                _uiState.update { state ->
+                    state.copy(
+                        titleAssist = state.titleAssist.copy(
+                            balance = balance,
+                            balanceBaseUrl = base,
+                            balanceLoading = false,
+                            balanceError = null,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: CloudTitleException) {
+                _uiState.update { state ->
+                    state.copy(titleAssist = state.titleAssist.copy(balanceLoading = false, balanceError = e.message ?: "查询余额失败"))
+                }
+                showSnackbar(e.message ?: "查询余额失败", error = true)
+            } catch (_: Throwable) {
+                _uiState.update { state ->
+                    state.copy(titleAssist = state.titleAssist.copy(balanceLoading = false, balanceError = "查询余额失败，请检查网络"))
+                }
+                showSnackbar("查询余额失败，请检查网络", error = true)
+            }
+        }
+    }
+
+    fun downloadLocalModel() {
+        if (localDownloadJob?.isActive == true) return
+        if (localModels.isDownloaded()) {
+            _uiState.update { state -> state.copy(titleAssist = state.titleAssist.copy(local = localModelState())) }
+            showSnackbar("本地模型已经下载好了")
+            return
+        }
+        _uiState.update { state ->
+            val local = state.titleAssist.local
+            state.copy(
+                titleAssist = state.titleAssist.copy(
+                    local = local.copy(
+                        downloading = true,
+                        paused = false,
+                        error = null,
+                        pendingBytes = localModels.pendingBytes(),
+                        totalBytes = LocalModelManager.TOTAL_BYTES,
+                    ),
+                ),
+            )
+        }
+        lastLocalProgressAt = 0L
+        localDownloadJob = viewModelScope.launch {
+            try {
+                localModels.download { progress ->
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastLocalProgressAt >= 100 || progress.fileDownloaded >= progress.fileTotal) {
+                        lastLocalProgressAt = now
+                        _uiState.update { state ->
+                            val current = state.titleAssist.local
+                            if (current.installed) {
+                                state
+                            } else {
+                                state.copy(
+                                    titleAssist = state.titleAssist.copy(
+                                        local = current.copy(
+                                            downloading = true,
+                                            paused = false,
+                                            error = null,
+                                            fileIndex = progress.fileIndex,
+                                            fileName = progress.fileName,
+                                            fileDownloaded = progress.fileDownloaded,
+                                            fileTotal = progress.fileTotal,
+                                            totalDownloaded = progress.totalDownloaded,
+                                            totalBytes = progress.totalBytes,
+                                        ),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+                _uiState.update { state -> state.copy(titleAssist = state.titleAssist.copy(local = localModelState())) }
+                showSnackbar("本地模型下载完成 · 可以在「标题助手」里切换使用")
+            } catch (e: CancellationException) {
+                _uiState.update { state ->
+                    state.copy(
+                        titleAssist = state.titleAssist.copy(
+                            local = state.titleAssist.local.copy(
+                                downloading = false,
+                                paused = localModels.pendingBytes() > 0L,
+                                pendingBytes = localModels.pendingBytes(),
+                            ),
+                        ),
+                    )
+                }
+            } catch (e: LocalModelPausedException) {
+                _uiState.update { state ->
+                    state.copy(
+                        titleAssist = state.titleAssist.copy(
+                            local = state.titleAssist.local.copy(
+                                downloading = false,
+                                paused = true,
+                                pendingBytes = localModels.pendingBytes(),
+                                error = null,
+                            ),
+                        ),
+                    )
+                }
+                showSnackbar("已暂停下载，可随时继续")
+            } catch (e: LocalModelException) {
+                _uiState.update { state ->
+                    state.copy(
+                        titleAssist = state.titleAssist.copy(
+                            local = state.titleAssist.local.copy(
+                                downloading = false,
+                                pendingBytes = localModels.pendingBytes(),
+                                error = e.message ?: "下载失败",
+                            ),
+                        ),
+                    )
+                }
+                showSnackbar(e.message ?: "下载失败", error = true)
+            } catch (_: Throwable) {
+                _uiState.update { state ->
+                    state.copy(
+                        titleAssist = state.titleAssist.copy(
+                            local = state.titleAssist.local.copy(
+                                downloading = false,
+                                pendingBytes = localModels.pendingBytes(),
+                                error = "下载失败，请检查网络后再试",
+                            ),
+                        ),
+                    )
+                }
+                showSnackbar("下载失败，请检查网络后再试", error = true)
+            }
+        }
+    }
+
+    fun cancelLocalModelDownload() {
+        if (_uiState.value.titleAssist.local.downloading) localModels.cancel()
+    }
+
+    fun deleteLocalModel() {
+        localDownloadJob?.cancel()
+        localDownloadJob = null
+        localModels.cancel()
+        localModels.deleteFiles()
+        _uiState.update { state ->
+            state.copy(titleAssist = state.titleAssist.copy(local = LocalModelUiState(totalBytes = LocalModelManager.TOTAL_BYTES)))
+        }
+        showSnackbar("本地模型文件已删除")
     }
 
     fun exportBackup(uri: Uri) {

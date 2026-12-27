@@ -592,6 +592,45 @@ object NoteIntelligence {
         return fallbackTitle(mood.key, hour, hasImages, clean.hashCode())
     }
 
+    /**
+     * Salient Chinese keywords for the on-device vision model: time, place, descriptor+nouns and
+     * activities. Returns an empty list for text without recognizable Chinese cues (for example
+     * English notes); the vision model then works from the photo alone.
+     */
+    fun titleKeywords(text: String, limit: Int = 5): List<String> {
+        val clean = text.trim()
+        if (clean.isBlank() || limit <= 0) return emptyList()
+        val joined = splitSentences(clean).take(3).joinToString("，")
+        val out = LinkedHashSet<String>()
+        fun add(value: String?) {
+            val v = value?.trim().orEmpty()
+            if (v.length in 1..8) out += v
+        }
+        val timeHint = detectTimeHint(joined)
+        val place = detectPlace(joined)
+        val subjects = findSubjectHits(joined).sortedByDescending { it.weight }
+        val primary = subjects.firstOrNull()
+        add(timeHint)
+        add(place)
+        if (primary != null) {
+            val descriptor = detectDescriptor(joined, primary)
+            val combined = if (descriptor != null) descriptor + primary.word else primary.word
+            if (combined.length in 2..10) out += combined else add(primary.word)
+            subjects.firstOrNull { it.tag != primary.tag && it.word != place }?.let { secondary ->
+                val secondaryDescriptor = detectDescriptor(joined, secondary)
+                val secondaryCombined = if (secondaryDescriptor != null) secondaryDescriptor + secondary.word else secondary.word
+                if (secondaryCombined.length in 2..10) out += secondaryCombined
+            }
+        } else if (place == null && timeHint == null) {
+            val clause = splitClauses(joined)
+                .map { tidyTitle(cleanClause(it)) }
+                .firstOrNull { it.length in 2..8 && !isNoise(it) && !isDiscourseOnly(it) }
+            add(clause)
+        }
+        findActivityHits(joined).firstOrNull { it.tag in leisureActivities }?.let { add(it.word) }
+        return out.filter { it.isNotBlank() }.take(limit)
+    }
+
     /** A short, single-phrase note is already its own headline ("好累", "下雨了", "晚安"). */
     private fun shortNoteTitle(clean: String): String? {
         if (splitSentences(clean).size != 1) return null

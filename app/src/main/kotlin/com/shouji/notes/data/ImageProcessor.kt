@@ -6,9 +6,13 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
+import android.media.ExifInterface
+import android.util.Log
+import java.io.ByteArrayInputStream
 import com.shouji.notes.core.AccentPalette
 import com.shouji.notes.core.ColorMath
 import com.shouji.notes.core.NoteImage
@@ -37,8 +41,30 @@ class ImageProcessor(private val context: Context) {
 
     suspend fun importFromUri(uri: Uri): NoteImage = withContext(Dispatchers.IO) {
         val id = newId()
-        val source = ImageDecoder.createSource(context.contentResolver, uri)
-        importFromSource(source, id)
+        try {
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            importFromSource(source, id)
+        } catch (direct: Throwable) {
+            // Some emulators hand out picker URIs that ImageDecoder cannot open; fall back to
+            // reading the bytes and decoding with BitmapFactory (with EXIF rotation applied).
+            val bytes = try {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            } catch (_: Throwable) {
+                null
+            }
+            if (bytes == null || bytes.isEmpty()) throw direct
+            Log.w(TAG, "ImageDecoder failed for picked uri (" + bytes.size + " bytes): " + direct.message)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            Log.w(TAG, "BitmapFactory reports " + bounds.outWidth + "x" + bounds.outHeight)
+            val decoded = try {
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            } catch (e: Throwable) {
+                Log.w(TAG, "BitmapFactory failed", e)
+                null
+            } ?: throw direct
+            importFromBitmap(applyExifOrientation(decoded, bytes), id)
+        }
     }
 
     /** Call from an IO dispatcher; used by backup import which already runs off the main thread. */
@@ -48,8 +74,10 @@ class ImageProcessor(private val context: Context) {
         return importFromSource(source, id)
     }
 
-    private fun importFromSource(source: ImageDecoder.Source, id: String): NoteImage {
-        val bitmap = decodeBounded(source)
+    private fun importFromSource(source: ImageDecoder.Source, id: String): NoteImage =
+        importFromBitmap(decodeBounded(source), id)
+
+    private fun importFromBitmap(bitmap: Bitmap, id: String): NoteImage {
         return try {
             val prepared = flatten(bitmap)
             val analysis = ImageAnalyzer.analyze(prepared)
@@ -129,9 +157,39 @@ class ImageProcessor(private val context: Context) {
         return bitmap
     }
 
+    private fun applyExifOrientation(bitmap: Bitmap, bytes: ByteArray): Bitmap {
+        return try {
+            val exif = ExifInterface(ByteArrayInputStream(bytes))
+            val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.postRotate(90f)
+                    matrix.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.postRotate(270f)
+                    matrix.postScale(-1f, 1f)
+                }
+                else -> return bitmap
+            }
+            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            if (rotated !== bitmap) bitmap.recycle()
+            rotated
+        } catch (_: Throwable) {
+            bitmap
+        }
+    }
+
     private fun flatten(bitmap: Bitmap): Bitmap {
-        if (!bitmap.hasAlpha()) return bitmap.copy(Bitmap.Config.ARGB_8888, false)
-        val converted = bitmap.copy(Bitmap.Config.ARGB_8888, true)
+        // Always draw onto a fresh premultiplied ARGB_8888 bitmap: ImageDecoder can hand back
+        // unpremultiplied bitmaps (we request that), and a Canvas cannot use those directly.
+        val converted = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(converted)
         canvas.drawColor(Color.WHITE)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -178,6 +236,7 @@ class ImageProcessor(private val context: Context) {
     private fun newId(): String = UUID.randomUUID().toString().replace("-", "")
 
     companion object {
+        private const val TAG = "Shouji"
         const val MAX_IMPORT_BYTES = 32 * 1024 * 1024
         private const val MAX_DECODE_SIDE = 2560
         private const val MAX_LONG_SIDE = 2048

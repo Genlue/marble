@@ -455,6 +455,204 @@ fun TitleEditSheet(
     }
 }
 
+/**
+ * The title step shown when a note is ready to be confirmed (and when editing the title):
+ * the chosen engine's suggestion is filled in; the author can edit it, ask for another one,
+ * clear it, or fall back to the built-in heuristic title.
+ */
+@Composable
+fun TitleConfirmSheet(
+    backdrop: Backdrop?,
+    suggestedTitle: String?,
+    currentTitle: String,
+    generating: Boolean,
+    sourceNote: String?,
+    notice: String?,
+    aiAvailable: Boolean,
+    canUseBuiltIn: Boolean,
+    onSave: (String) -> Unit,
+    onRegenerate: () -> Unit,
+    onStop: () -> Unit,
+    onUseBuiltIn: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ShoujiTheme.colors
+    var text by remember { mutableStateOf(currentTitle) }
+    var touched by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(suggestedTitle, generating) {
+        if (!generating && suggestedTitle != null && !touched) text = suggestedTitle
+    }
+    LaunchedEffect(Unit) {
+        if (generating) return@LaunchedEffect
+        delay(220)
+        runCatching { focusRequester.requestFocus() }
+        keyboard?.show()
+        delay(320)
+        runCatching { bringIntoViewRequester.bringIntoView() }
+    }
+    GlassSheet(backdrop = backdrop, onDismiss = onDismiss, modifier = modifier) {
+        Text("起个标题", style = ShoujiType.sectionTitle.copy(fontSize = 22.sp), color = colors.ink)
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = "准备收进手记前，再按照片和文字拟一个标题。可以直接改，也可以留空。",
+            style = ShoujiType.caption.copy(lineHeight = 19.sp),
+            color = colors.ink.copy(alpha = 0.72f),
+        )
+        Spacer(Modifier.height(15.dp))
+        val inputShape = RoundedCornerShape(18.dp)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(inputShape)
+                .background(colors.inputField)
+                .border(1.dp, colors.hairline, inputShape)
+                .bringIntoViewRequester(bringIntoViewRequester)
+                .padding(horizontal = 15.dp, vertical = 12.dp),
+        ) {
+            if (text.isEmpty()) {
+                Text(
+                    if (generating) "正在拟题…" else "写个标题，也可以留空",
+                    style = ShoujiType.sectionTitle.copy(fontSize = 19.sp),
+                    color = colors.inkFaint,
+                )
+            }
+            BasicTextField(
+                value = text,
+                onValueChange = {
+                    if (!generating && it.length <= 32) {
+                        touched = true
+                        text = it.replace("\n", " ")
+                    }
+                },
+                enabled = !generating,
+                textStyle = ShoujiType.sectionTitle.copy(fontSize = 19.sp, lineHeight = 27.sp, color = colors.ink),
+                cursorBrush = SolidColor(colors.accent),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = {
+                    if (!generating) {
+                        keyboard?.hide()
+                        focusManager.clearFocus()
+                        onSave(text.trim())
+                    }
+                }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+            )
+        }
+        Spacer(Modifier.height(7.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("${text.length} / 32", style = ShoujiType.caption, color = colors.inkFaint)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (canUseBuiltIn && !generating) {
+                    SheetTextAction("用回内置标题") {
+                        keyboard?.hide()
+                        onUseBuiltIn()
+                    }
+                }
+                SheetTextAction("留空", enabled = !generating) {
+                    keyboard?.hide()
+                    onSave("")
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (generating) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    color = colors.accent,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "正在看图和文字，拟一个标题…",
+                    style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+                    color = colors.ink,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "本地模型首次加载会慢一点；也可以停止等待，先用内置标题。",
+                style = ShoujiType.caption.copy(lineHeight = 18.sp),
+                color = colors.inkFaint,
+            )
+            Spacer(Modifier.height(12.dp))
+            SolidSheetButton(
+                text = "停止等待，先用内置标题",
+                onClick = {
+                    keyboard?.hide()
+                    onStop()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                filled = false,
+            )
+        } else {
+            val status = when {
+                !notice.isNullOrBlank() -> notice
+                !sourceNote.isNullOrBlank() -> "来自：" + sourceNote
+                else -> null
+            }
+            if (status != null) {
+                Text(
+                    text = status,
+                    style = ShoujiType.caption.copy(lineHeight = 18.sp),
+                    color = if (!notice.isNullOrBlank()) colors.accent else colors.inkFaint,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (aiAvailable) {
+                    SolidSheetButton(
+                        text = "换一题",
+                        onClick = {
+                            touched = false
+                            keyboard?.hide()
+                            onRegenerate()
+                        },
+                        modifier = Modifier.weight(1f),
+                        filled = false,
+                        icon = ShoujiIcons.Sparkles,
+                    )
+                }
+                SolidSheetButton(
+                    text = "确定",
+                    onClick = {
+                        keyboard?.hide()
+                        onSave(text.trim())
+                    },
+                    modifier = Modifier.weight(1f),
+                    filled = true,
+                    icon = ShoujiIcons.Check,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetTextAction(
+    label: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val colors = ShoujiTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    Text(
+        text = label,
+        style = ShoujiType.caption.copy(fontWeight = FontWeight.SemiBold),
+        color = colors.accent.copy(alpha = if (enabled) 0.95f else 0.35f),
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+    )
+}
+
 @Composable
 fun GlassBusyOverlay(kind: BusyKind?, backdrop: Backdrop?, modifier: Modifier = Modifier) {
     if (kind == null) return

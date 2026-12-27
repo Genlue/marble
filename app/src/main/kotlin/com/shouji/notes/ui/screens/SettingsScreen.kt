@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,8 +26,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -39,10 +44,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,6 +60,12 @@ import com.shouji.notes.BusyKind
 import com.shouji.notes.R
 import com.shouji.notes.ShoujiUiState
 import com.shouji.notes.ShoujiViewModel
+import com.shouji.notes.LocalModelUiState
+import com.shouji.notes.TitleAssistUiState
+import com.shouji.notes.core.CloudBalance
+import com.shouji.notes.core.TitleAssist
+import com.shouji.notes.core.TitleEngineMode
+import com.shouji.notes.core.TitleReasoning
 import com.shouji.notes.core.UpdateRelease
 import com.shouji.notes.core.UpdateState
 import com.shouji.notes.data.ThemeMode
@@ -88,6 +103,8 @@ fun SettingsScreen(
     }
     var showClearConfirm by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
+    var showLocalModel by remember { mutableStateOf(false) }
+    var showCloudApi by remember { mutableStateOf(false) }
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
@@ -131,10 +148,18 @@ fun SettingsScreen(
                         Column(Modifier.fillMaxWidth().padding(top = 2.dp, start = 3.dp)) {
                             Text("把自己的手记，安放好。", style = ShoujiType.pageTitle.copy(fontSize = 25.sp), color = colors.ink)
                             Spacer(Modifier.height(6.dp))
-                            Text("没有账号，没有云端。一切只留在你的设备上。", style = ShoujiType.bodySmall, color = colors.inkSoft)
+                            Text("没有账号。内容只留在设备上；标题助手可选本地模型或你配置的外部 API。", style = ShoujiType.bodySmall, color = colors.inkSoft)
                         }
                     }
                     item { AppearanceCard(mode = state.themeMode, onMode = viewModel::setThemeMode) }
+                    item {
+                        TitleAssistantCard(
+                            assist = state.titleAssist,
+                            onMode = viewModel::setTitleEngineMode,
+                            onOpenLocal = { showLocalModel = true },
+                            onOpenCloud = { showCloudApi = true },
+                        )
+                    }
                     item {
                         UpdateCard(
                             update = state.update,
@@ -172,7 +197,7 @@ fun SettingsScreen(
                     }
                     item {
                         Text(
-                            "手记 $versionName  ·  纯本地存储 · 新建时自动定位",
+                            "Marble $versionName  ·  本地存储 · 标题助手可选离线模型或外部 API",
                             style = ShoujiType.caption.copy(letterSpacing = 0.5.sp),
                             color = colors.inkFaint,
                             textAlign = TextAlign.Center,
@@ -241,6 +266,26 @@ fun SettingsScreen(
         }
         if (showLicenses) {
             LicenseSheet(backdrop = backdrop, onDismiss = { showLicenses = false })
+        }
+        if (showLocalModel) {
+            LocalModelSheet(
+                backdrop = backdrop,
+                local = state.titleAssist.local,
+                onDownload = viewModel::downloadLocalModel,
+                onPause = viewModel::cancelLocalModelDownload,
+                onDelete = viewModel::deleteLocalModel,
+                onDismiss = { showLocalModel = false },
+            )
+        }
+        if (showCloudApi) {
+            CloudApiSheet(
+                backdrop = backdrop,
+                assist = state.titleAssist,
+                onFetchModels = viewModel::fetchTitleModels,
+                onFetchBalance = viewModel::fetchCloudBalance,
+                onSave = viewModel::saveCloudTitleConfig,
+                onDismiss = { showCloudApi = false },
+            )
         }
 
         SnackbarMessageHost(
@@ -353,7 +398,7 @@ private fun DataCard(
         SettingsActionRow(
             icon = ShoujiIcons.Export,
             title = "导出手记备份",
-            subtitle = "文字、排版和原图一起装进 .shouji.zip",
+            subtitle = "文字、排版和原图一起装进 .marble.zip",
             enabled = enabled,
             onClick = onExport,
         )
@@ -436,13 +481,13 @@ private fun AboutCard(versionName: String, onShowLicenses: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
                 painter = painterResource(R.drawable.ic_app_mark),
-                contentDescription = "手记图标",
+                contentDescription = "Marble 图标",
                 modifier = Modifier.size(58.dp).clip(RoundedCornerShape(16.dp)),
             )
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("手记", style = ShoujiType.sectionTitle.copy(fontSize = 23.sp, fontWeight = FontWeight.Bold), color = colors.ink)
+                    Text("Marble", style = ShoujiType.sectionTitle.copy(fontSize = 23.sp, fontWeight = FontWeight.Bold), color = colors.ink)
                     Spacer(Modifier.width(7.dp))
                     Text("v$versionName", style = ShoujiType.caption.copy(letterSpacing = 0.6.sp), color = colors.inkFaint, modifier = Modifier.padding(bottom = 3.dp))
                 }
@@ -462,10 +507,10 @@ private fun AboutCard(versionName: String, onShowLicenses: () -> Unit) {
             }
             Spacer(Modifier.width(11.dp))
             Column {
-                Text("端侧智能，不上传任何内容", style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold), color = colors.ink)
+                Text("默认离线，联网由你决定", style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold), color = colors.ink)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "标题提炼、情绪理解、取色、智能裁切与版式推荐全部在本机离线完成，没有云端大模型。手记内容与照片不会上传，也不进入系统云备份。新建手记时会自动获取一次位置：经纬度只用于解析城市名（直连地名服务，忽略系统代理），手记里保存的是城市名，不会显示坐标。",
+                    "情绪理解、取色、智能裁切与版式推荐在本机完成。只有拟标题这一件事可能联网：内置逻辑不联网；「本地模型」下载后全程离线；只有你主动配置并选用「外部 API」时，才会把拟题所需的手记文字和所选照片发给你填写的服务。手记不会进入系统云备份。新建手记时会自动获取一次位置：经纬度只用于解析城市名（直连地名服务，忽略系统代理），手记里保存的是城市名，不会显示坐标。",
                     style = ShoujiType.caption.copy(lineHeight = 19.sp),
                     color = colors.inkSoft,
                 )
@@ -814,11 +859,19 @@ private fun LicenseSheet(backdrop: top.yukonga.miuix.kmp.blur.Backdrop, onDismis
             )
             LicenseBlock(
                 title = "Kotlin · Jetpack Compose · AndroidX",
-                body = "Apache-2.0。手记的界面、图片处理、本地存储与备份均由这些开源组件构建。",
+                body = "Apache-2.0。Marble 的界面、图片处理、本地存储与备份均由这些开源组件构建。",
+            )
+            LicenseBlock(
+                title = "llama.cpp · libmtmd",
+                body = "MIT License（ggml-org/llama.cpp，b11938）。本地标题模型以静态链接的原生库形式随 APK 分发，推理只在本机进行。",
+            )
+            LicenseBlock(
+                title = "VisionPsy2-850M-GGUF",
+                body = "Apache-2.0（qvac/VisionPsy2-850M-GGUF，基于 Qwen/Qwen3.5-0.8B）。模型权重不随应用打包，仅在设置页由你点击后下载到应用私有目录；不使用或删除模型不会影响其他功能。",
             )
             LicenseBlock(
                 title = "图标与文字",
-                body = "应用图标由你提供的 1254×1254 素材重新居中裁切并适配圆角与自适应图标；界面线稿为手记原创。完整声明与许可文本见源码仓库 THIRD_PARTY_NOTICES.md。",
+                body = "应用图标基于提供的 1254×1254 玻璃弹珠罐插画，裁切为以罐口与弹珠为中心的方形，并适配圆角、圆形与单色主题图标；界面线稿为 Marble 原创。完整声明与许可文本见源码仓库 THIRD_PARTY_NOTICES.md。",
             )
         }
         Spacer(Modifier.height(18.dp))
@@ -844,4 +897,701 @@ private fun LicenseBlock(title: String, body: String) {
         Spacer(Modifier.height(4.dp))
         Text(body, style = ShoujiType.caption.copy(lineHeight = 19.sp), color = colors.inkSoft)
     }
+}
+
+// ---- Title assistant: local model & cloud API -------------------------------
+
+@Composable
+private fun TitleAssistantCard(
+    assist: TitleAssistUiState,
+    onMode: (TitleEngineMode) -> Unit,
+    onOpenLocal: () -> Unit,
+    onOpenCloud: () -> Unit,
+) {
+    val colors = ShoujiTheme.colors
+    SettingsCard {
+        SectionEyebrow(ShoujiIcons.Sparkles, "标题助手")
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "起标题不再抢在新建时。点「一键成稿」、准备确认这篇手记时，才按照片和文字拟题，由你确定或修改。",
+            style = ShoujiType.caption.copy(lineHeight = 18.sp),
+            color = colors.inkFaint,
+        )
+        Spacer(Modifier.height(13.dp))
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            TitleEngineMode.entries.forEach { option ->
+                val selected = option == assist.mode
+                val source = remember { MutableInteractionSource() }
+                val selectedFill = if (colors.isDark) colors.accent else colors.accent.ensureWhiteTextContrast()
+                val selectedInk = if (colors.isDark) Color(0xFF2A1B16) else colors.onAccent
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (selected) selectedFill else colors.cardSoft)
+                        .clickable(interactionSource = source, indication = null, onClick = { onMode(option) })
+                        .padding(vertical = 10.dp, horizontal = 3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        option.label,
+                        style = ShoujiType.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (selected) selectedInk else colors.ink,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(assist.mode.caption, style = ShoujiType.caption.copy(lineHeight = 18.sp), color = colors.inkFaint)
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline.copy(alpha = 0.7f)))
+        Spacer(Modifier.height(4.dp))
+        TitleAssistLinkRow(
+            icon = ShoujiIcons.Sparkles,
+            title = "本地模型 · VisionPsy2-850M",
+            subtitle = localModelSubtitle(assist.local),
+            onClick = onOpenLocal,
+            progress = if (assist.local.downloading) localFraction(assist.local) else null,
+        )
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline.copy(alpha = 0.5f)))
+        TitleAssistLinkRow(
+            icon = ShoujiIcons.ArrowUpRight,
+            title = "外部 API",
+            subtitle = cloudSubtitle(assist),
+            onClick = onOpenCloud,
+        )
+        val hint = titleAssistHint(assist)
+        if (hint != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(hint, style = ShoujiType.caption.copy(lineHeight = 18.sp), color = colors.accent)
+        }
+    }
+}
+
+private fun titleAssistHint(assist: TitleAssistUiState): String? = when (assist.mode) {
+    TitleEngineMode.BUILT_IN -> null
+    TitleEngineMode.LOCAL -> if (assist.local.installed) null
+        else "还没下载本地模型：点「本地模型」下载后才会离线拟题，否则先用内置标题。"
+    TitleEngineMode.CLOUD -> if (assist.cloudConfigured) null
+        else "外部 API 还没配置完整：点「外部 API」填写 Key 并选择模型。"
+    TitleEngineMode.CLOUD_FIRST -> when {
+        assist.cloudConfigured -> null
+        assist.local.installed -> "外部 API 还没配置：现在会用本地模型兜底。"
+        else -> "云端和本地都还没准备好：拟题会先用内置逻辑；配置任意一个即可启用 AI 拟题。"
+    }
+}
+
+private fun localFraction(local: LocalModelUiState): Float =
+    if (local.totalBytes > 0L) (local.totalDownloaded.toFloat() / local.totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+
+private fun localModelSubtitle(local: LocalModelUiState): String = when {
+    local.downloading -> {
+        val percent = (localFraction(local) * 100f).toInt()
+        "正在下载 · " + percent + "% · " + formatFileSize(local.totalDownloaded) + " / " + formatFileSize(local.totalBytes)
+    }
+    local.installed -> "已下载 · " + formatFileSize(local.installedBytes) + " · 离线可用，点这里管理或删除"
+    !local.error.isNullOrBlank() -> "下载失败：" + local.error + "（点这里重试）"
+    local.paused -> "已暂停 · 已下载 " + formatFileSize(local.pendingBytes) + "，点这里继续"
+    local.pendingBytes > 0L -> "已下载 " + formatFileSize(local.pendingBytes) + "（未完成），点这里继续"
+    else -> "未下载 · 约 577 MB（主模型 + 视觉投影）"
+}
+
+private fun cloudSubtitle(assist: TitleAssistUiState): String {
+    val host = runCatching { java.net.URI(assist.baseUrl).host }.getOrNull() ?: assist.baseUrl
+    return when {
+        assist.cloudConfigured -> host + " · " + assist.model + " · 推理强度：" + assist.reasoning.label
+        assist.hasApiKey -> host + " · 还没选择模型，点这里完成配置"
+        else -> "未配置 · 默认 DeepSeek，可接任意 OpenAI 兼容接口"
+    }
+}
+
+@Composable
+private fun TitleAssistLinkRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    progress: Float? = null,
+) {
+    val colors = ShoujiTheme.colors
+    PressableRow(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+    ) {
+        Box(
+            Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.accent.copy(alpha = 0.13f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, tint = colors.accent, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp), color = colors.ink)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                subtitle,
+                style = ShoujiType.caption.copy(lineHeight = 17.sp),
+                color = colors.inkFaint,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (progress != null) {
+                Spacer(Modifier.height(7.dp))
+                Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(colors.cardSoft)) {
+                    if (progress > 0f) {
+                        Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(colors.accent, CircleShape))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(ShoujiIcons.ChevronRight, null, tint = colors.inkFaint, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun LocalModelSheet(
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
+    local: LocalModelUiState,
+    onDownload: () -> Unit,
+    onPause: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = ShoujiTheme.colors
+    var confirmDelete by remember { mutableStateOf(false) }
+    GlassSheet(backdrop = backdrop, onDismiss = onDismiss) {
+        Text("本地模型 · VisionPsy2-850M", style = ShoujiType.sectionTitle.copy(fontSize = 22.sp), color = colors.ink)
+        Spacer(Modifier.height(5.dp))
+        Text(
+            "qvac/VisionPsy2-850M-GGUF · Apache-2.0 · 约 8.5 亿参数的视觉语言模型（由 Qwen3.5-0.8B 微调）。",
+            style = ShoujiType.caption.copy(lineHeight = 18.sp),
+            color = colors.inkFaint,
+        )
+        Spacer(Modifier.height(12.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.cardSoft.copy(alpha = 0.80f))
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+        ) {
+            ModelFileRow("主模型 Q4_K_M", "VisionPsy2-850M-q4_k_m-imat.gguf", "463.7 MB")
+            Spacer(Modifier.height(7.dp))
+            ModelFileRow("视觉投影 Q8_0", "mmproj-VisionPsy2-850M-q8.gguf", "113.6 MB")
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "合计约 577 MB（十进制）。两个文件都下载并校验通过后才能离线拟题。",
+                style = ShoujiType.caption.copy(fontSize = 11.sp, lineHeight = 16.sp),
+                color = colors.inkFaint,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "下载后只在本机运行：照片先在机内缩到最长边 512 px，再和文字一起交给模型拟题，不上传。首次加载模型会多等几秒。下载源为 Hugging Face，连不上时会自动换 hf-mirror 镜像；支持断点续传和 SHA-256 校验。",
+            style = ShoujiType.caption.copy(lineHeight = 19.sp),
+            color = colors.inkSoft,
+        )
+        Spacer(Modifier.height(14.dp))
+        when {
+            local.installed -> {
+                Text(
+                    "已下载，可离线拟题",
+                    style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                    color = colors.accent,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "占用空间 " + formatFileSize(local.installedBytes) + "。删除只移除模型文件，不影响手记和其他设置。",
+                    style = ShoujiType.caption.copy(lineHeight = 18.sp),
+                    color = colors.inkSoft,
+                )
+                Spacer(Modifier.height(12.dp))
+                SolidSheetButton(
+                    text = "删除本地模型",
+                    onClick = { confirmDelete = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    filled = false,
+                    icon = ShoujiIcons.Trash,
+                )
+            }
+            local.downloading -> {
+                val fraction = localFraction(local)
+                Text(
+                    "正在下载 " + local.fileName,
+                    style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(9.dp))
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(colors.cardSoft)) {
+                    if (fraction > 0f) {
+                        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.accent, CircleShape))
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+                val percent = (fraction * 100f).toInt()
+                Text(
+                    percent.toString() + "% · " + formatFileSize(local.totalDownloaded) + " / " + formatFileSize(local.totalBytes),
+                    style = ShoujiType.caption,
+                    color = colors.inkFaint,
+                )
+                if (local.fileTotal > 0L) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "当前文件 " + formatFileSize(local.fileDownloaded) + " / " + formatFileSize(local.fileTotal),
+                        style = ShoujiType.caption.copy(fontSize = 11.sp),
+                        color = colors.inkFaint,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SolidSheetButton(
+                        text = "暂停下载",
+                        onClick = onPause,
+                        modifier = Modifier.weight(1f),
+                        filled = false,
+                    )
+                    SolidSheetButton(
+                        text = "删除",
+                        onClick = { confirmDelete = true },
+                        modifier = Modifier.weight(1f),
+                        filled = false,
+                        icon = ShoujiIcons.Trash,
+                    )
+                }
+            }
+            else -> {
+                if (!local.error.isNullOrBlank()) {
+                    Text(
+                        "下载失败：" + local.error,
+                        style = ShoujiType.caption.copy(lineHeight = 18.sp),
+                        color = if (colors.isDark) Color(0xFFF08C7B) else Color(0xFFC85747),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                } else if (local.paused || local.pendingBytes > 0L) {
+                    Text(
+                        "已暂停，已下载 " + formatFileSize(local.pendingBytes) + "（未完成）。继续时会从断点接着下。",
+                        style = ShoujiType.caption.copy(lineHeight = 18.sp),
+                        color = colors.inkSoft,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                } else {
+                    Text(
+                        "还没下载。点下面的按钮开始，两段下载都完成后才能离线拟题。",
+                        style = ShoujiType.caption.copy(lineHeight = 18.sp),
+                        color = colors.inkSoft,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SolidSheetButton(
+                        text = if (local.pendingBytes > 0L) "继续下载" else "下载模型（约 577 MB）",
+                        onClick = onDownload,
+                        modifier = Modifier.weight(1f),
+                        filled = true,
+                        icon = ShoujiIcons.Import,
+                    )
+                    if (local.pendingBytes > 0L) {
+                        SolidSheetButton(
+                            text = "删除",
+                            onClick = { confirmDelete = true },
+                            modifier = Modifier.weight(0.45f),
+                            filled = false,
+                            icon = ShoujiIcons.Trash,
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        SolidSheetButton(
+            text = "关闭",
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+            filled = false,
+        )
+    }
+    if (confirmDelete) {
+        ConfirmSheet(
+            backdrop = backdrop,
+            title = "删除本地模型？",
+            message = "将移除已下载的 VisionPsy2-850M 主模型和视觉投影（约 550.6 MB）。手记不受影响，之后可以重新下载。",
+            primaryLabel = "删除模型",
+            onPrimary = {
+                confirmDelete = false
+                onDelete()
+            },
+            secondaryLabel = "先留着",
+            onSecondary = { confirmDelete = false },
+            onDismiss = { confirmDelete = false },
+            danger = true,
+        )
+    }
+}
+
+@Composable
+private fun ModelFileRow(label: String, name: String, size: String) {
+    val colors = ShoujiTheme.colors
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            label + " · " + size,
+            style = ShoujiType.caption.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.ink,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            name,
+            style = ShoujiType.caption.copy(fontSize = 11.sp),
+            color = colors.inkFaint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun CloudApiSheet(
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
+    assist: TitleAssistUiState,
+    onFetchModels: (String, String?) -> Unit,
+    onFetchBalance: (String, String?) -> Unit,
+    onSave: (String, String?, String, TitleReasoning, Boolean) -> Boolean,
+    onDismiss: () -> Unit,
+) {
+    val colors = ShoujiTheme.colors
+    val danger = if (colors.isDark) Color(0xFFF08C7B) else Color(0xFFC85747)
+    var baseUrl by remember { mutableStateOf(assist.baseUrl) }
+    var apiKey by remember { mutableStateOf("") }
+    var model by remember { mutableStateOf(assist.model) }
+    var reasoning by remember { mutableStateOf(assist.reasoning) }
+    var clearKey by remember { mutableStateOf(false) }
+    var showKey by remember { mutableStateOf(false) }
+    val normalizedBase = remember(baseUrl) { TitleAssist.normalizeBaseUrl(baseUrl) }
+    val baseChanged = normalizedBase != null && normalizedBase != assist.baseUrl
+    val modelsForBase = assist.modelsBaseUrl == normalizedBase && normalizedBase != null
+    GlassSheet(backdrop = backdrop, onDismiss = onDismiss) {
+        Text("外部 API · 标题生成", style = ShoujiType.sectionTitle.copy(fontSize = 22.sp), color = colors.ink)
+        Spacer(Modifier.height(5.dp))
+        Text(
+            "OpenAI 兼容接口。默认地址是 DeepSeek；Base URL、API Key、模型和推理强度都由你决定，模型列表从接口实时获取，不预置几个固定选项。",
+            style = ShoujiType.caption.copy(lineHeight = 19.sp),
+            color = colors.ink.copy(alpha = 0.72f),
+        )
+        Spacer(Modifier.height(14.dp))
+        SettingsFieldLabel("Base URL")
+        SettingsInputField(
+            value = baseUrl,
+            onValueChange = { baseUrl = it },
+            placeholder = TitleAssist.DEFAULT_BASE_URL,
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            "默认 https://api.deepseek.com ；填 /v1 结尾的地址也可以。",
+            style = ShoujiType.caption.copy(fontSize = 11.sp, lineHeight = 16.sp),
+            color = colors.inkFaint,
+        )
+        if (baseUrl.trim().startsWith("http://", ignoreCase = true)) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "当前是 http:// 地址，Key 和照片会以明文传输；只建议对局域网里的自建服务这样用。",
+                style = ShoujiType.caption.copy(fontSize = 11.sp, lineHeight = 16.sp),
+                color = danger,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        SettingsFieldLabel("API Key")
+        SettingsInputField(
+            value = apiKey,
+            onValueChange = {
+                apiKey = it
+                if (it.isNotBlank()) clearKey = false
+            },
+            placeholder = when {
+                clearKey -> "保存后会清除已存 Key"
+                assist.hasApiKey -> "已保存，留空保持不变"
+                else -> "sk-…"
+            },
+            password = !showKey,
+        )
+        Spacer(Modifier.height(5.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when {
+                    clearKey -> "保存后会清除已存的 Key"
+                    assist.hasApiKey -> "已保存在本机（Keystore 加密），不写进备份"
+                    else -> "只保存在本机（Keystore 加密）"
+                },
+                style = ShoujiType.caption.copy(fontSize = 11.sp, lineHeight = 16.sp),
+                color = colors.inkFaint,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            if (assist.hasApiKey && !clearKey) {
+                SettingsTextAction("清除") {
+                    clearKey = true
+                    apiKey = ""
+                }
+                Spacer(Modifier.width(10.dp))
+            }
+            SettingsTextAction(if (showKey) "隐藏" else "显示") { showKey = !showKey }
+        }
+        Spacer(Modifier.height(12.dp))
+        SettingsFieldLabel("模型")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
+                SettingsInputField(
+                    value = model,
+                    onValueChange = { model = it },
+                    placeholder = "先获取模型，或手动填模型 ID",
+                )
+            }
+            GlassPillButton(
+                text = if (assist.modelsLoading) "获取中…" else "获取模型",
+                onClick = { onFetchModels(baseUrl, apiKey.ifBlank { null }) },
+                backdrop = backdrop,
+                enabled = !assist.modelsLoading,
+                height = 42.dp,
+                horizontalPadding = 13.dp,
+                textStyle = ShoujiType.buttonSmall,
+            )
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            "点「获取模型」读取接口的 /models 列表，下面会列出全部可用模型，点一个来选。",
+            style = ShoujiType.caption.copy(fontSize = 11.sp, lineHeight = 16.sp),
+            color = colors.inkFaint,
+        )
+        if (assist.modelsLoading) {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(color = colors.accent, strokeWidth = 2.dp, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("正在获取模型列表…", style = ShoujiType.caption, color = colors.inkSoft)
+            }
+        }
+        if (!assist.modelsError.isNullOrBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                assist.modelsError,
+                style = ShoujiType.caption.copy(lineHeight = 17.sp),
+                color = danger,
+            )
+        }
+        if (modelsForBase && assist.models.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "共 " + assist.models.size + " 个模型 · 当前选择：" + model.ifBlank { "未选择" },
+                style = ShoujiType.caption,
+                color = colors.inkSoft,
+            )
+            Spacer(Modifier.height(5.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 180.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.cardSoft.copy(alpha = 0.78f))
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 4.dp),
+            ) {
+                assist.models.forEach { id ->
+                    val selected = id == model
+                    val source = remember { MutableInteractionSource() }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(interactionSource = source, indication = null) { model = id }
+                            .background(if (selected) colors.accent.copy(alpha = 0.14f) else Color.Transparent)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            id,
+                            style = ShoujiType.caption.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+                            color = if (selected) colors.accent else colors.ink,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (selected) {
+                            Icon(ShoujiIcons.Check, null, tint = colors.accent, modifier = Modifier.size(15.dp))
+                        }
+                    }
+                }
+            }
+        } else if (baseChanged && assist.models.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text("Base URL 改了，点「获取模型」刷新列表。", style = ShoujiType.caption, color = colors.inkFaint)
+        }
+        Spacer(Modifier.height(12.dp))
+        SettingsFieldLabel("推理强度")
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            TitleReasoning.entries.chunked(3).forEach { rowOptions ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    rowOptions.forEach { option ->
+                        val selected = option == reasoning
+                        val source = remember { MutableInteractionSource() }
+                        val selectedFill = if (colors.isDark) colors.accent else colors.accent.ensureWhiteTextContrast()
+                        val selectedInk = if (colors.isDark) Color(0xFF2A1B16) else colors.onAccent
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(CircleShape)
+                                .background(if (selected) selectedFill else colors.cardSoft)
+                                .clickable(interactionSource = source, indication = null) { reasoning = option }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                option.label,
+                                style = ShoujiType.caption.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (selected) selectedInk else colors.ink,
+                            )
+                        }
+                    }
+                    if (rowOptions.size < 3) {
+                        repeat(3 - rowOptions.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            "默认：不传推理参数（DeepSeek 默认会开启思考）。「关闭」会让 DeepSeek 不思考、拟题更快；其他 OpenAI 兼容服务通常支持 低 / 中 / 高。",
+            style = ShoujiType.caption.copy(fontSize = 11.sp, lineHeight = 16.sp),
+            color = colors.inkFaint,
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                SettingsFieldLabel("账户余额")
+                val balance = assist.balance.takeIf { assist.balanceBaseUrl == normalizedBase }
+                when {
+                    assist.balanceLoading -> Text("正在查询余额…", style = ShoujiType.caption, color = colors.inkFaint)
+                    !assist.balanceError.isNullOrBlank() && assist.balanceBaseUrl == normalizedBase ->
+                        Text(assist.balanceError, style = ShoujiType.caption.copy(lineHeight = 17.sp), color = danger)
+                    balance != null -> Text(balanceText(balance), style = ShoujiType.caption.copy(lineHeight = 17.sp), color = colors.inkSoft)
+                    else -> Text("点击右侧查询（余额接口目前仅确认支持 DeepSeek）", style = ShoujiType.caption.copy(fontSize = 11.sp), color = colors.inkFaint)
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            GlassPillButton(
+                text = if (assist.balanceLoading) "查询中…" else "查询余额",
+                onClick = { onFetchBalance(baseUrl, apiKey.ifBlank { null }) },
+                backdrop = backdrop,
+                enabled = !assist.balanceLoading,
+                height = 40.dp,
+                horizontalPadding = 13.dp,
+                textStyle = ShoujiType.buttonSmall,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SolidSheetButton(
+                text = "取消",
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+                filled = false,
+            )
+            SolidSheetButton(
+                text = "保存",
+                onClick = {
+                    val saved = onSave(baseUrl, apiKey.ifBlank { null }, model, reasoning, clearKey)
+                    if (saved) onDismiss()
+                },
+                modifier = Modifier.weight(1f),
+                filled = true,
+                icon = ShoujiIcons.Check,
+            )
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(
+            "保存后回到「标题助手」选择「仅云端」或「云端优先」（失败时自动用本地模型兜底）。",
+            style = ShoujiType.caption.copy(lineHeight = 17.sp),
+            color = colors.inkFaint,
+        )
+    }
+}
+
+private fun balanceText(balance: CloudBalance): String {
+    if (balance.infos.isEmpty()) return if (balance.available) "接口没有返回余额明细" else "余额不足"
+    val parts = balance.infos.map { info ->
+        val symbol = when (info.currency.uppercase()) {
+            "CNY" -> "¥"
+            "USD" -> "$"
+            else -> info.currency + " "
+        }
+        symbol + info.total + "（赠送 " + info.granted + " / 充值 " + info.toppedUp + "）"
+    }
+    return (if (balance.available) "可用余额：" else "余额不足：") + parts.joinToString("；")
+}
+
+@Composable
+private fun SettingsFieldLabel(text: String) {
+    val colors = ShoujiTheme.colors
+    Text(
+        text,
+        style = ShoujiType.caption.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp),
+        color = colors.inkSoft,
+    )
+}
+
+@Composable
+private fun SettingsInputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    password: Boolean = false,
+) {
+    val colors = ShoujiTheme.colors
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.inputField)
+            .border(1.dp, colors.hairline, shape)
+            .padding(horizontal = 13.dp, vertical = 11.dp),
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                placeholder,
+                style = ShoujiType.bodySmall.copy(fontSize = 14.sp),
+                color = colors.inkFaint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = { if (it.length <= 512) onValueChange(it.replace("\n", "").trim()) },
+            textStyle = ShoujiType.bodySmall.copy(fontSize = 14.sp, color = colors.ink),
+            cursorBrush = SolidColor(colors.accent),
+            singleLine = true,
+            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun SettingsTextAction(label: String, onClick: () -> Unit) {
+    val colors = ShoujiTheme.colors
+    val source = remember { MutableInteractionSource() }
+    Text(
+        label,
+        style = ShoujiType.caption.copy(fontWeight = FontWeight.SemiBold),
+        color = colors.accent,
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+    )
 }

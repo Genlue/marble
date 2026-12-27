@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Shouji"
+rootProject.name = "Marble"
 include(":app")

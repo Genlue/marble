@@ -19,14 +19,26 @@ android {
         }
     }
     buildToolsVersion = "37.0.0"
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "com.shouji.notes"
         // GlassUI's Android blur pipeline is native to Android 13+ (API 33).
         minSdk = 33
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 5
+        versionName = "1.3.0"
+        ndk {
+            // Phones are arm64; MuMu and most desktop emulators run x86_64.
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     signingConfigs {

@@ -112,7 +112,7 @@ object HomeCopyPresets {
         HomeCopy("我的日常。", "一张照片，几句话。\n慢慢攒成自己的记录。"),
         HomeCopy("生活备忘。", "吃了什么、去了哪里、见了谁。\n随手记，省得以后想不起来。"),
         HomeCopy("想到什么写什么。", "照片可以放，文字可以短。\n这一页只用来记自己的事。"),
-        HomeCopy("把日子，记成故事。", "照片不必完美，文字也不用工整。\n手记替你，把此刻排得刚刚好。"),
+        HomeCopy("把日子，记成故事。", "照片不必完美，文字也不用工整。\nMarble 替你，把此刻排得刚刚好。"),
     )
 
     fun cleanTitle(raw: String): String = raw.trim().take(MAX_TITLE_LENGTH)

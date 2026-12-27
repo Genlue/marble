@@ -60,7 +60,7 @@ class LocationResolver(context: Context) {
 
     @SuppressLint("MissingPermission")
     suspend fun locate(): ResolvedLocation = withContext(Dispatchers.IO) {
-        if (!hasPermission()) throw LocationException("还没有定位权限，请允许手记获取位置")
+        if (!hasPermission()) throw LocationException("还没有定位权限，请允许 Marble 获取位置")
         if (!isLocationEnabled()) throw LocationException("请先打开系统的定位服务，再试一次")
 
         val enabled = runCatching { locationManager.getProviders(true) }.getOrDefault(emptyList())

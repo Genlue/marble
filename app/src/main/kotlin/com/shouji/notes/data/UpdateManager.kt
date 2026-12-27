@@ -62,7 +62,7 @@ class UpdateManager(context: Context) {
                 instanceFollowRedirects = true
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-                setRequestProperty("User-Agent", "Shouji-Android/$currentVersion")
+                setRequestProperty("User-Agent", "Marble-Android/$currentVersion")
             }
         } catch (_: Throwable) {
             throw UpdateException("检查更新失败，请检查网络后再试")
@@ -105,8 +105,8 @@ class UpdateManager(context: Context) {
         val apkUrl = release.apkUrl?.takeIf { it.isNotBlank() } ?: throw UpdateException("这个版本没有提供安装包")
         val dir = File(appContext.cacheDir, "updates").apply { mkdirs() }
         val safeVersion = release.versionName.replace(Regex("[^0-9A-Za-z._-]"), "_")
-        val target = File(dir, "shouji-$safeVersion.apk")
-        val temp = File(dir, "shouji-$safeVersion.apk.part")
+        val target = File(dir, "marble-$safeVersion.apk")
+        val temp = File(dir, "marble-$safeVersion.apk.part")
         var connection: HttpURLConnection? = null
         try {
             // Only keep the package for the version we are about to install.
@@ -170,7 +170,7 @@ class UpdateManager(context: Context) {
                 readTimeout = 20_000
                 instanceFollowRedirects = false
                 setRequestProperty("Accept", "application/octet-stream")
-                setRequestProperty("User-Agent", "Shouji-Android")
+                setRequestProperty("User-Agent", "Marble-Android")
             }
             val code = try {
                 connection.responseCode
@@ -262,8 +262,8 @@ class UpdateManager(context: Context) {
     }
 
     companion object {
-        const val LATEST_RELEASE_API = "https://api.github.com/repos/Genlue/shouji/releases/latest"
-        const val RELEASES_PAGE = "https://github.com/Genlue/shouji/releases/latest"
+        const val LATEST_RELEASE_API = "https://api.github.com/repos/Genlue/marble/releases/latest"
+        const val RELEASES_PAGE = "https://github.com/Genlue/marble/releases/latest"
         private const val KEY_LAST_CHECK = "last_check_ms"
         private const val AUTO_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
         private const val MAX_APK_BYTES = 200L * 1024 * 1024

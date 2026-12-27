@@ -57,7 +57,7 @@ object Formatters {
 
     fun backupName(nowMillis: Long = System.currentTimeMillis()): String {
         val z = zdt(nowMillis)
-        return "手记-备份-%04d%02d%02d-%02d%02d.shouji.zip".format(
+        return "Marble-备份-%04d%02d%02d-%02d%02d.marble.zip".format(
             z.year, z.monthValue, z.dayOfMonth, z.hour, z.minute,
         )
     }

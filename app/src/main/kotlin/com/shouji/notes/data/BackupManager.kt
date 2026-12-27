@@ -40,7 +40,7 @@ data class ImportSummary(val added: Int, val skipped: Int, val images: Int, val 
 data class ImportResult(val summary: ImportSummary, val notes: List<Note>)
 
 /**
- * Portable, self-contained backup as a .shouji.zip archive:
+ * Portable, self-contained backup as a .marble.zip archive (older .shouji.zip files still import):
  *   backup.json      — notes, layout recipes, image analysis metadata
  *   images/<id>.jpg  — full-resolution, already-cropped-to-2048 private copies
  *
@@ -150,7 +150,7 @@ class BackupManager(
             }
             if (document.format != NoteRepository.BACKUP_FORMAT) throw BackupException("这不是手记的备份文件")
             if (document.version !in 1..NoteRepository.BACKUP_VERSION) {
-                throw BackupException("备份来自更新版本的手记（v${document.version}），请先升级应用")
+            throw BackupException("备份来自更新版本的 Marble（v${document.version}），请先升级应用")
             }
             if (document.notes.size > NoteRepository.MAX_NOTES) throw BackupException("备份中的手记数量超出上限")
 

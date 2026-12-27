@@ -30,7 +30,7 @@ jobs:
           java-version: "21"
           cache: gradle
 
-      - name: Install Android platform 37.2 and build-tools 37.0.0
+      - name: Install Android platform 37.2, build-tools 37.0.0, NDK 29 and CMake 3.22.1
         shell: bash
         run: |
           set -uo pipefail
@@ -64,6 +64,18 @@ jobs:
           fi
           test -d "$SDK_ROOT/platforms/android-37.2"
           test -x "$SDK_ROOT/build-tools/37.0.0/apksigner"
+          if [ ! -d "$SDK_ROOT/ndk/29.0.14206865" ] || [ ! -d "$SDK_ROOT/cmake/3.22.1" ]; then
+            { yes 2>/dev/null || true; } | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            if "$SDKMANAGER" --list 2>/dev/null | grep -q 'ndk/29\.0\.14206865'; then
+              echo "Installing NDK and CMake with slash-style ids"
+              { yes 2>/dev/null || true; } | "$SDKMANAGER" "ndk/29.0.14206865" "cmake/3.22.1" || true
+            else
+              echo "Installing NDK and CMake with legacy semicolon ids"
+              { yes 2>/dev/null || true; } | "$SDKMANAGER" "ndk;29.0.14206865" "cmake;3.22.1" || true
+            fi
+          fi
+          test -d "$SDK_ROOT/ndk/29.0.14206865"
+          test -x "$SDK_ROOT/cmake/3.22.1/bin/cmake"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
@@ -97,7 +109,7 @@ jobs:
           test -n "$VERSION"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
-          echo "Building 手记 v${VERSION} (versionCode ${VERSION_CODE})"
+          echo "Building Marble v${VERSION} (versionCode ${VERSION_CODE})"
 
       - name: Verify tag matches app version
         if: startsWith(github.ref, 'refs/tags/v')
@@ -131,18 +143,18 @@ jobs:
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
           test -f "$APK_SRC"
           mkdir -p release-artifacts
-          cp "$APK_SRC" "release-artifacts/shouji-v${VERSION}.apk"
-          cp samples/shouji-demo-backup.zip release-artifacts/shouji-demo-backup.zip
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "release-artifacts/shouji-v${VERSION}.apk" | tee /tmp/apksigner.txt
-          (cd release-artifacts && sha256sum "shouji-v${VERSION}.apk" shouji-demo-backup.zip > SHA256SUMS.txt)
+          cp "$APK_SRC" "release-artifacts/marble-v${VERSION}.apk"
+          cp samples/marble-demo-backup.zip release-artifacts/marble-demo-backup.zip
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "release-artifacts/marble-v${VERSION}.apk" | tee /tmp/apksigner.txt
+          (cd release-artifacts && sha256sum "marble-v${VERSION}.apk" marble-demo-backup.zip > SHA256SUMS.txt)
           cat release-artifacts/SHA256SUMS.txt
-          echo "--- v1.0.0 release certificate SHA-256 (upgrade compatibility): 65f6ac7052d80fbb24b5e1fabd9c04e56ba791bb00fb193b63f339deafeb2c94"
+          echo "--- Marble / Shouji previous release certificate SHA-256 (upgrade compatibility): 65f6ac7052d80fbb24b5e1fabd9c04e56ba791bb00fb193b63f339deafeb2c94"
           grep -i "certificate SHA-256 digest" /tmp/apksigner.txt | head -n 1 || true
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: shouji-v${{ env.VERSION }}
+          name: marble-v${{ env.VERSION }}
           path: release-artifacts/*
           if-no-files-found: error
           retention-days: 14
@@ -161,12 +173,12 @@ jobs:
             echo "Release $GITHUB_REF_NAME already exists; updating assets and notes"
             gh release upload "$GITHUB_REF_NAME" release-artifacts/* --clobber
             gh release edit "$GITHUB_REF_NAME" \
-              --title "手记 ${GITHUB_REF_NAME} · 随手记一下" \
+              --title "Marble ${GITHUB_REF_NAME} · 随手记一下" \
               --notes-file "$NOTES" \
               --latest
           else
             gh release create "$GITHUB_REF_NAME" release-artifacts/* \
-              --title "手记 ${GITHUB_REF_NAME} · 随手记一下" \
+              --title "Marble ${GITHUB_REF_NAME} · 随手记一下" \
               --notes-file "$NOTES" \
               --latest
           fi

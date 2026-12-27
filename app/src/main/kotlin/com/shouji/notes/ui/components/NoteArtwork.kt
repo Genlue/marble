@@ -173,7 +173,7 @@ private fun MagazineArtwork(
         ) {
             AccentTag(note.moodLabel, accent)
             Text(
-                text = if (hasImages) Formatters.dateWithTimeWord(note.createdAt) else "SHOUJI  ·  手记",
+            text = if (hasImages) Formatters.dateWithTimeWord(note.createdAt) else "MARBLE  ·  Marble",
                 style = ShoujiType.micro,
                 color = colors.inkFaint,
             )
@@ -497,7 +497,7 @@ private fun PostmarkBadge(date: String, modifier: Modifier = Modifier) {
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("手记", style = ShoujiType.caption.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), color = Color.White.copy(alpha = 0.95f))
+        Text("Marble", style = ShoujiType.caption.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), color = Color.White.copy(alpha = 0.95f))
                 Text(date, style = ShoujiType.micro.copy(fontSize = 7.5.sp, letterSpacing = 0.4.sp), color = Color.White.copy(alpha = 0.86f))
             }
         }
@@ -1014,7 +1014,7 @@ private fun NoteFooter(
                     Spacer(Modifier.width(3.dp))
                     Text("${note.images.size}", style = ShoujiType.caption, color = colors.inkFaint)
                 } else {
-                    Text("手记", style = TextStyle(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontSize = 12.sp), color = colors.inkFaint)
+                Text("Marble", style = TextStyle(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontSize = 12.sp), color = colors.inkFaint)
                 }
             }
         } else {

@@ -73,6 +73,7 @@ import com.shouji.notes.core.Note
 import com.shouji.notes.core.NoteImage
 import com.shouji.notes.core.NoteIntelligence
 import com.shouji.notes.core.NoteLayout
+import com.shouji.notes.core.TitleEngineMode
 import com.shouji.notes.ui.components.AccentTag
 import com.shouji.notes.ui.components.AmbientBackground
 import com.shouji.notes.ui.components.GlassIconButton
@@ -86,7 +87,7 @@ import com.shouji.notes.ui.components.PyramidTopVeil
 import com.shouji.notes.ui.components.ShoujiIcons
 import com.shouji.notes.ui.components.SmartImage
 import com.shouji.notes.ui.components.SolidSheetButton
-import com.shouji.notes.ui.components.TitleEditSheet
+import com.shouji.notes.ui.components.TitleConfirmSheet
 import com.shouji.notes.ui.components.TopVeilSingleRowHeight
 import com.shouji.notes.ui.theme.ShoujiTheme
 import com.shouji.notes.ui.theme.ShoujiType
@@ -111,7 +112,6 @@ fun ComposerScreen(
         composer.noteId, composer.createdAt, composer.text, composer.images, composer.manualTitle,
         composer.layoutOverride, composer.isFavorite, composer.locationName, composer.latitude, composer.longitude,
     ) { viewModel.previewNote(composer) }
-    var showTitleEdit by remember { mutableStateOf(false) }
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
 
@@ -148,20 +148,13 @@ fun ComposerScreen(
         }
     }
 
-    // A brand-new note asks for its city automatically. With permission already granted the
-    // lookup starts right away; otherwise the permission prompt waits until the title step is
-    // closed, so the two dialogs never stack on top of each other.
+    // A brand-new note asks for its city once. Titles are requested when the note is ready to be
+    // confirmed, so the location prompt no longer has to wait for a title step.
     val isNewNote = composer.noteId == null
     var autoLocateStarted by remember(composer.createdAt) { mutableStateOf(false) }
     var autoPermissionAsked by remember(composer.createdAt) { mutableStateOf(false) }
     LaunchedEffect(composer.createdAt) {
-        if (isNewNote && context.hasLocationPermission()) {
-            autoLocateStarted = true
-            viewModel.locateCurrent()
-        }
-    }
-    LaunchedEffect(composer.createdAt, composer.titlePrompt) {
-        if (!isNewNote || composer.titlePrompt || autoLocateStarted) return@LaunchedEffect
+        if (!isNewNote || autoLocateStarted) return@LaunchedEffect
         if (context.hasLocationPermission()) {
             autoLocateStarted = true
             viewModel.locateCurrent()
@@ -189,7 +182,7 @@ fun ComposerScreen(
                     onRemovePhoto = viewModel::removeComposerImage,
                     onLocate = requestLocation,
                     onClearLocation = viewModel::clearComposerLocation,
-                    onEditTitle = { showTitleEdit = true },
+                    onEditTitle = viewModel::editTitle,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -220,7 +213,7 @@ fun ComposerScreen(
             canSaveDraft = composer.hasContent && !composer.processingImages,
             onBack = viewModel::handleBack,
             onSaveDraft = viewModel::saveDraft,
-            onEditTitle = { showTitleEdit = true },
+            onEditTitle = viewModel::editTitle,
             backdrop = backdrop,
             modifier = Modifier.align(Alignment.TopCenter),
         )
@@ -261,28 +254,21 @@ fun ComposerScreen(
             )
         }
     }
-    if (showTitleEdit) {
-        TitleEditSheet(
-            backdrop = backdrop,
-            currentTitle = title,
-            onSave = {
-                viewModel.setManualTitle(it)
-                showTitleEdit = false
-            },
-            onUseAuto = {
-                viewModel.setManualTitle(null)
-                showTitleEdit = false
-            },
-            onDismiss = { showTitleEdit = false },
-        )
-    }
     if (composer.titlePrompt) {
-        // First step of a new note: choose between a smart title and whatever is typed here.
-        TitleEditSheet(
+        // Title time: suggested when the note is ready to be confirmed (or via the "改标题" row).
+        TitleConfirmSheet(
             backdrop = backdrop,
-            currentTitle = "",
-            onSave = { viewModel.setManualTitle(it) },
-            onUseAuto = { viewModel.setManualTitle(null) },
+            suggestedTitle = composer.titleSuggestion,
+            currentTitle = composer.manualTitle ?: insight.title,
+            generating = composer.titleGenerating,
+            sourceNote = composer.titleSourceNote,
+            notice = composer.titleNotice,
+            aiAvailable = state.titleAssist.mode != TitleEngineMode.BUILT_IN,
+            canUseBuiltIn = composer.manualTitle != null,
+            onSave = viewModel::confirmTitle,
+            onRegenerate = viewModel::regenerateTitle,
+            onStop = viewModel::stopTitleGeneration,
+            onUseBuiltIn = { viewModel.setManualTitle(null) },
             onDismiss = viewModel::dismissTitlePrompt,
         )
     }
@@ -495,7 +481,7 @@ private fun EditorContent(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "先放几张照片，再随手写几句。\n不用想排版，剩下的交给手记。",
+                text = "先放几张照片，再随手写几句。\n不用想排版，剩下的交给 Marble。",
                     style = ShoujiType.bodySmall.copy(lineHeight = 23.sp),
                     color = colors.inkSoft,
                 )
@@ -587,7 +573,7 @@ private fun LocationBar(
             )
             Spacer(Modifier.height(1.dp))
             Text(
-                text = name ?: "让手记知道，这一刻在哪里",
+                        text = name ?: "让 Marble 知道，这一刻在哪里",
                 style = if (name != null) ShoujiType.label.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
                 else ShoujiType.caption.copy(fontSize = 12.sp),
                 color = if (name != null) colors.ink else colors.inkSoft,
@@ -1022,7 +1008,7 @@ private fun PreviewContent(
                         }
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "这一刻，手记读到了",
+                "这一刻，Marble 读到了",
                             style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
                             color = colors.ink,
                             modifier = Modifier.weight(1f),

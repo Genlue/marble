@@ -370,7 +370,7 @@ private fun HomeTopChrome(
                         modifier = Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)),
                     )
                     Spacer(Modifier.width(7.dp))
-                    Text("手记", style = ShoujiType.sectionTitle.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold), color = colors.glassInk)
+                    Text("Marble", style = ShoujiType.sectionTitle.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold), color = colors.glassInk)
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -982,7 +982,7 @@ private fun EmptyHome(onStart: () -> Unit) {
         Text("第一张照片，会是什么颜色？", style = ShoujiType.sectionTitle.copy(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold), color = colors.ink, textAlign = TextAlign.Center)
         Spacer(Modifier.height(7.dp))
         Text(
-            "放几张照片，随手写几句。\n标题、配色和版式，交给手记。",
+                "放几张照片，随手写几句。\n标题、配色和版式，交给 Marble。",
             style = ShoujiType.bodySmall.copy(fontSize = 13.sp, lineHeight = 22.sp),
             color = colors.inkSoft,
             textAlign = TextAlign.Center,
@@ -1081,7 +1081,7 @@ private fun EmptyIllustration() {
 private fun FilterEmpty(filter: HomeFilter) {
     val colors = ShoujiTheme.colors
     val (title, caption, icon) = when (filter) {
-        HomeFilter.FAVORITES -> Triple("还没有收藏的手记", "在手记里点亮小红心，\n喜欢的片刻就会留在这里。", ShoujiIcons.Heart)
+            HomeFilter.FAVORITES -> Triple("还没有收藏的手记", "在 Marble 里点亮小红心，\n喜欢的片刻就会留在这里。", ShoujiIcons.Heart)
         HomeFilter.PHOTO -> Triple("还没有带照片的手记", "把一张照片放进来，\n让画面替你说话。", ShoujiIcons.Image)
         HomeFilter.TEXT -> Triple("还没有纯文字手记", "不配图也可以，\n随手写下此刻的心情。", ShoujiIcons.Pencil)
         HomeFilter.ALL -> Triple("这里还空着", "写下第一篇手记吧。", ShoujiIcons.Bookmark)

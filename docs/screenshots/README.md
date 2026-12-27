@@ -1,6 +1,6 @@
 # 截图索引
 
-全部为最终 release 构建（`com.shouji.notes` v1.0.0，R8）在 MuMu Android 15（API 35）模拟器上的真实截图，1080 × 1920，无后期合成；示例数据由 `samples/shouji-demo-backup.zip` 导入。`01`、`02`、`16`、`17` 等在图标微调后重新拍摄；`26` 取自同一最终构建的调试包（仅包名不同）。
+全部为最终 release 构建（`com.shouji.notes` v1.0.0，R8）在 MuMu Android 15（API 35）模拟器上的真实截图，1080 × 1920，无后期合成；示例数据由 `samples/marble-demo-backup.zip` 导入。`01`、`02`、`16`、`17` 等在图标微调后重新拍摄；`26` 取自同一最终构建的调试包（仅包名不同）。
 
 > **Android 17.2 / API 37 复核截图**另见 [`android17/README.md`](android17/README.md)：同一份 release APK 在官方 Android 17.2 Google APIs x86_64 镜像 + Android Emulator 37.4.5 上运行，含冷启动空态、设置、导入示例备份、滚动顶纱、详情、更多/筛选玻璃面板与定位权限弹窗。MuMu 6.8.23.0 目前仅支持到 Android 15，无法建立 Android 17 实例。
 >
