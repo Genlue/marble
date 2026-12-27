@@ -1,8 +1,8 @@
 # 测试报告 · 手记 v1.0.0
 
 > 测试日期：2026‑12‑27（Asia/Shanghai）  
-> 结论：**通过**。13 / 13 单元测试通过，debug 与 release 均构建成功；release 包在 MuMu Android 15（API 35）上完成冷启动、首页、搜索/筛选、详情、编辑、发布、草稿、删除撤销、主题、定位、备份导出/导入/清空恢复等验证。  
-> 重要边界：编译/目标为 **Android 17 / API 37.2 / targetSdk 37**，但本机模拟器只有 **Android 15 / API 35**，没有在 API 37 系统上运行过。文末列出未覆盖项。
+> 结论：**通过**。13 / 13 单元测试通过，debug 与 release 均构建成功。release 包在 MuMu Android 15（API 35）上完成冷启动、首页、搜索/筛选、详情、编辑、发布、草稿、删除撤销、主题、定位、备份导出/导入/清空恢复等全套验证；并追加在官方 **Android 17.2（API 37.2）Google APIs x86_64 系统镜像 + Android Emulator 37.4.5** 上复核冷启动、玻璃/顶纱、导入、权限弹窗与重启持久化。  
+> 重要边界：**MuMu 6.8.23.0 没有 Android 17 环境**（本机两实例均为 Android 15.0；CLI 升级到 17 返回不支持；官网当前最高 Android 15）。Android 17 运行验证改用 Google 官方 Android 17.2 模拟器；未覆盖项见文末，包括 Android 17 真机、API 37 模拟器 GNSS 地名解析等。
 
 ## 1. 环境与产物
 
@@ -12,12 +12,13 @@
 | 构建链 | Gradle 9.9.4 · Android Gradle Plugin 9.5.3 · Kotlin 2.5.0 · Compose UI 1.13.0 · Material3 1.5.0 · kotlinx.serialization 1.13.0 |
 | Android SDK | compileSdk **37.2** · build-tools **37.0.0** · targetSdk **37** · minSdk **33** |
 | GlassUI 依赖 | `glassui-maven/` 中 `top.yukonga.miuix.kmp:*-android:0.9.5-07186eb-SNAPSHOT`（来自 Genlue/GlassUI `android-overlay`） |
-| 运行设备 | MuMu 模拟器，**Android 15 (API 35)**，1080 × 1920，ADB `127.0.0.1:7555` |
+| 运行设备 A（主测试） | MuMu 模拟器 6.8.23.0，**Android 15 (API 35)**，1080 × 1920，ADB `127.0.0.1:7555` |
+| 运行设备 B（API 37 复核） | Android Emulator **37.4.5.0**（WHPX），官方 **Android 17.2 / API 37.2** Google APIs x86_64 r08 镜像，1080 × 1920 @420dpi，ADB `emulator-5554`；`ro.build.version.release=17`、`sdk=37`、`codename=REL` |
 | 被测正式包 | `com.shouji.notes` v1.0.0（versionCode 1），release，R8 + shrinkResources，APK 2.67 MB |
 | 被测调试包 | `com.shouji.notes.debug` v1.0.0-debug，42 MB，与正式包并存 |
 | 正式包 SHA‑256 | `c0efabf53f00686ac019de9017f0d33d6b60641acc0fdf303010155f6aaba97c` |
 | 签名 | APK Signature Scheme v2；Android Debug 证书（CN=Android Debug, O=Android, C=US） |
-| 自动化辅助 | `tools/ui.py`：`adb shell uiautomator dump` 定位节点 + `adb shell input tap/swipe/keyevent`；ADBKeyboard 仅作为测试用输入法注入中文，**未打进应用** |
+| 自动化辅助 | `tools/ui.py`：`adb shell uiautomator dump` 定位节点 + `adb shell input tap/swipe/keyevent`，支持 `SHJ_ADB` / `SHJ_SERIAL` 切换设备；ADBKeyboard 仅作为测试用输入法注入中文，**未打进应用** |
 
 `aapt2 dump badging` 实测：`package name='com.shouji.notes' versionName='1.0.0' platformBuildVersionName='17' compileSdkVersion='37' targetSdkVersion='37'`，`application-label='手记'`，权限仅 `ACCESS_COARSE_LOCATION`、`ACCESS_FINE_LOCATION`、`INTERNET`（另有系统自动注入的 `…DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`，非应用申请）。
 
@@ -176,6 +177,48 @@
 | G15 | 返回键 / 手势返回与面板层级 | PASS | `BackHandler` 优先关 Sheet（键盘打开时先收键盘）；面板关闭后再退页；多轮测试未见错层 |
 | G16 | 低电量/深色/字体放大/横屏/平板 | 未覆盖 | 仅 1080×1920 竖屏、默认字体缩放与浅/深色 |
 
+## Android 17.2 / API 37 复核
+
+### 为什么不在 MuMu 上跑 Android 17
+
+| 核实项 | 实际结果 |
+| --- | --- |
+| `MuMuManager.exe info -v all` | 实例 0 与实例 1 的 `android_version` 均为 `"15.0"`；本机无其他实例 |
+| `MuMuManager.exe create -h` | `--version` 仅 `auto, 12, or 15` |
+| `MuMuManager.exe upgrade --vmindex 0 --android_version 17` | `{"errcode": 60018, "errmsg": "unsupported upgrade target Android version: 17"}`（选实例 0，不触碰正在运行的实例 1；`upgrade --status` 为 `idle`） |
+| MuMu 官网 <https://mumu.163.com/>（2026‑12‑27 抓取） | 页面标题「MuMu模拟器官网_安卓15模拟器_网易手游模拟器」；正文「首发安卓15」「支持无限多开，安卓 15/12 同步运行」 |
+| MuMu 版本 | 6.8.23.0（`MuMuManager.exe version`），当前已是最新安装版本 |
+
+结论：**该版本的 MuMu 不提供 Android 17 引擎**，无法在其上构造 Android 17 环境。为尽量完成「Android 17 运行验证」，改用 Google 官方可用的 Android 17.2 镜像复核同一份 release APK；MuMu 仍作为 Android 15 全套手工测试环境。
+
+### 复核环境与步骤
+
+1. 从 Google SDK 官方仓库索引（`https://dl.google.com/android/repository/sys-img/google_apis/sys-img2-3.xml`）确认 `system-images;android-37.2;google_apis;x86_64` 可用（r08）。
+2. 安装 Android cmdline-tools（`commandlinetools-win-17093898_latest.zip`）、Android Emulator 37.4.5（`emulator-windows_x64-17302827.zip`）、上述系统镜像（`x86_64-37.2_r08.zip`）；系统镜像解压至 `$ANDROID_SDK/system-images/android-37.2/google_apis/x86_64/`。
+3. 创建 1080 × 1920 / 420dpi AVD（Nexus 5X 规格，4 核 / 4GB / 6GB data）；以 `-no-window -gpu swiftshader_indirect` 启动，日志确认 `WHPX on Windows 10.0.26300 detected`、`Windows Hypervisor Platform accelerator is operational`；约 40 秒内 `sys.boot_completed=1`。
+4. 安装**未重新编译的同一份** `dist/手记-v1.0.0.apk`（`com.shouji.notes`，SHA‑256 `c0efabf5…a97c`）。ADBKeyboard 仅用于尝试中文输入，未放入 APK。
+
+### 复核结果
+
+| # | 检查项 | 结果 | 证据 / 备注 |
+| --- | --- | --- | --- |
+| A17‑1 | 系统确为 Android 17 / API 37 | PASS | `getprop ro.build.version.release=17`、`sdk=37`、`codename=REL`、`abi=x86_64`；`wm size` 1080×1920，density 420 |
+| A17‑2 | release 安装与首次冷启动（空数据） | PASS | 安装成功；空态首页完整渲染：单行玻璃胶囊、顶纱、空态插画、主按钮；边到边正常，无 FATAL EXCEPTION；`android17/01_home_empty.png` |
+| A17‑3 | 设置页渲染与统计 0/0/0/0 | PASS | 外观三态、导入/导出、关于入口正常；`android17/02_settings.png` |
+| A17‑4 | Android 17 系统文件选择器导入示例备份 | PASS | DocumentsUI（英文）Recent 中选中 `shouji-demo-backup.zip` → 设置统计变为 **4 篇手记 / 5 张照片 / 0 草稿 / 167 个字**；`android17/03_imported_settings.png` |
+| A17‑5 | 导入后首页 | PASS | 4 篇 / 5 图；晚霞杂志感卡片、顶部胶囊、统计与分组正确；`android17/04_home_demo.png` |
+| A17‑6 | 滚动时的金字塔模糊与玻璃透镜 | PASS | 照片与卡片穿过顶部纱幕与胶囊；胶囊内可见被折射的黄昏色；无纯白毛刺边；`android17/05_home_scrolled.png` |
+| A17‑7 | 详情页（杂志感） | PASS | 标题、正文、定位行「大连市 · 长海县」、标签、编辑/分享按钮；`android17/06_detail_magazine.png` |
+| A17‑8 | 更多操作玻璃面板 | PASS | `glassPanel` 底板、透光模糊、主副标题可读、删除入口；`android17/07_more_sheet.png` |
+| A17‑9 | 筛选玻璃面板 | PASS | 四态列表、选中态、透光背景、副标题可读；`android17/08_filter_sheet.png` |
+| A17‑10 | 运行时定位权限弹窗（API 37 样式） | PASS | `Allow 手记 to access this device’s location?`；Precise / Approximate；While using the app / Don’t allow；`android17/09_location_permission.png` |
+| A17‑11 | 授权后定位流程 | 部分通过 | 点 While using the app 后无崩溃；权限持久化（重启后再次点定位不再弹窗）。但 `adb emu geo fix 123.150032 39.237256` 默认模式与 `-feature -GnssGrpcV1` 模式均未让 `dumpsys location` 出现 `last location`（始终 `null`），应用约 8 秒后回到「获取定位」态；**API 37 上未复测到成功地名**。地名成功与 `Proxy.NO_PROXY` 绕过以 MuMu Android 15 实测为准（F2/F4） |
+| A17‑12 | 冷重启后数据保留 | PASS | `adb emu kill` 后以同一 AVD（不带 `-wipe-data`）重启；再次打开应用，仍为 4 篇 / 5 张照片，说明持久化与导入在 API 37 冷重启后完好 |
+| A17‑13 | 中文输入 / 编辑 / 发布 / 草稿 / 撤销 / 深色 / 导出 | 未在 API 37 复测 | 本 API 37 AVD 上 ADBKeyboard 广播未生效（`show_ime_with_hard_keyboard=1` 后仍无法注入），因此输入与后续编辑流程未在该模拟器上重跑；这些流程在 MuMu Android 15 上覆盖（B/C/D/E/G 节） |
+| A17‑14 | 无系统崩溃 / ANR | PASS | 复核流程中 `logcat` 未见 `FATAL EXCEPTION`；应用窗口持续响应 |
+
+截图与复现说明见 [`docs/screenshots/android17/README.md`](screenshots/android17/README.md)。
+
 ## 4. 关键缺陷与修复记录
 
 | 缺陷 | 现象 | 根因 | 修复 | 回归 |
@@ -195,18 +238,19 @@
 
 请把以下当作「尚未实证」而不是「已确保不存在问题」：
 
-1. **Android 17 / API 37 运行**：本机只有 MuMu Android 15（API 35）镜像；compileSdk 37.2 / targetSdk 37 编译通过且在 35 运行正常，但未在 API 37 真机/模拟器验证新的系统行为、权限弹窗样式、边到边、预测性返回等。上线前应在 Android 17 设备上跑一遍。
-2. **权限拒绝 / 永久拒绝**：未实机点「不允许」或「不再询问」并验证后续提示；未测试"去设置开启"跳转（当前提示为 Snackbar）。相关代码分支存在但未真机走通。
-3. **离线 / 无定位信号回退**：`coordinateLabel` 回退、`LocationManager` 超时与缓存回退未在飞行模式/关闭定位下实测；只验证了有网络、有缓存定位的正常路径与坏系统代理下的解析成功。
-4. **导入损坏/恶意归档**：缺图、坏图、JSON 损坏、路径穿越、超 200MB、解压炸弹等用例未逐项构造；代码有校验与失败回滚，但未做安全审计级 fuzz。
-5. **大图手势与多图切换**：只验证单图打开/关闭；双指缩放、拖动、双击复位、左右滑切换未用多点触控实测。
-6. **编辑/分享未走分支**：修改自定义标题的保存、用回智能标题、分享为文字、从预览返回到编辑再保存、草稿直接发布、拒绝「继续写」等分支未逐项验证；分享面板未实际发送。
-7. **性能与极端数据**：9 张 2048 px 照片、5000 字、2000 篇、4000 条目导入、低内存/旋转/字体 200% 未压测；仅验证普通示例（4 篇 / 5 图）下流畅且无崩溃。
-8. **屏幕形态**：仅 1080×1920 竖屏；平板、折叠屏、分屏、横屏未验证；应用允许旋转，但布局未做专门横屏适配。
-9. **系统备份关闭**：仅通过 manifest / XML 代码核验，未用 `adb shell bmgr` 或实际云备份账号验证（模拟器无 Google 备份环境）。
-10. **图标桌面形态**：自适应蒙版由预览脚本模拟（圆形、圆角方形）；未在 MuMu 启动器抽屉里逐个核对真实厂商蒙版；单色主题图标需桌面支持才能显示（MuMu 启动器未验证）。
-11. **主题持久化**：观察到多次重启后保持浅色，但系统也是浅色，未能隔离验证「深色 → 杀进程 → 仍是深色」。
-12. **安全与合规**：明文 HTTPS + 系统证书校验；未做证书固定、未防止 root 设备本地数据被读取（依赖 Android 应用沙箱）；示例图片来自 Unsplash，正式商用请替换为自有内容。
+1. **Android 17 的运行覆盖**：已在 **Android 17.2 / API 37.2 官方模拟器**复核 release 的核心路径（见「Android 17.2 / API 37 复核」），但未在 Android 17 真机或带 Google Play 服务的设备上验证；API 37 模拟器上未复测地名解析成功路径（GNSS 注入无 fix）、中文输入/发布/撤销/深色/导出等交互（ADBKeyboard 注入未生效），也尚未对预测性返回、多窗口、折叠形态做专项验证。上线前建议在 Android 17 真机再走一遍完整回归。
+2. **MuMu Android 17 环境不可得**：本机 MuMu 6.8.23.0（当前最新）仅提供 Android 15.0 / 12 引擎，CLI 升级到 17 返回 `unsupported upgrade target Android version: 17`，官网亦标注安卓 15 最新；因此「MuMu 上的 Android 17 实测」在本环境无法完成，已以官方 Android 17.2 模拟器复核并保留 MuMu Android 15 全套实测。若 MuMu 后续发布 Android 17 引擎，可直接复用 `docs/screenshots/android17/README.md` 中的复核脚本流程。
+3. **权限拒绝 / 永久拒绝**：未实机点「不允许」或「不再询问」并验证后续提示；未测试"去设置开启"跳转（当前提示为 Snackbar）。相关代码分支存在但未真机走通。
+4. **离线 / 无定位信号回退**：`coordinateLabel` 回退、`LocationManager` 超时与缓存回退未在飞行模式/关闭定位下实测；只验证了有网络、有缓存定位的正常路径与坏系统代理下的解析成功。Android 17.2 模拟器的定位授权后因无 GNSS fix，实际走了「未拿到位置」路径并回到按钮态（无崩溃），但未保留到地名回退/保存的完整链路。
+5. **导入损坏/恶意归档**：缺图、坏图、JSON 损坏、路径穿越、超 200MB、解压炸弹等用例未逐项构造；代码有校验与失败回滚，但未做安全审计级 fuzz。
+6. **大图手势与多图切换**：只验证单图打开/关闭；双指缩放、拖动、双击复位、左右滑切换未用多点触控实测。
+7. **编辑/分享未走分支**：修改自定义标题的保存、用回智能标题、分享为文字、从预览返回到编辑再保存、草稿直接发布、拒绝「继续写」等分支未逐项验证；分享面板未实际发送。
+8. **性能与极端数据**：9 张 2048 px 照片、5000 字、2000 篇、4000 条目导入、低内存/旋转/字体 200% 未压测；仅验证普通示例（4 篇 / 5 图）下流畅且无崩溃。
+9. **屏幕形态**：仅 1080×1920 竖屏；平板、折叠屏、分屏、横屏未验证；应用允许旋转，但布局未做专门横屏适配。
+10. **系统备份关闭**：仅通过 manifest / XML 代码核验，未用 `adb shell bmgr` 或实际云备份账号验证（模拟器无 Google 备份环境）。
+11. **图标桌面形态**：自适应蒙版由预览脚本模拟（圆形、圆角方形）；未在 MuMu 启动器抽屉里逐个核对真实厂商蒙版；单色主题图标需桌面支持才能显示（MuMu 启动器未验证）。
+12. **主题持久化**：观察到多次重启后保持浅色，但系统也是浅色，未能隔离验证「深色 → 杀进程 → 仍是深色」。
+13. **安全与合规**：HTTPS + 系统证书校验；未做证书固定、未防止 root 设备本地数据被读取（依赖 Android 应用沙箱）；示例图片来自 Unsplash，正式商用请替换为自有内容。
 
 ## 6. 回归清单（下次改动后建议重跑）
 

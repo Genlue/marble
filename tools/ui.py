@@ -2,14 +2,17 @@
 from __future__ import annotations
 
 import base64
+import os
 import re
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
 
-ADB = r"C:\Program Files\Netease\MuMu\nx_main\adb.exe"
-SERIAL = "127.0.0.1:7555"
+# Defaults target the MuMu test instance; override for other devices
+# (e.g. SHJ_SERIAL=emulator-5554 with the Android SDK adb).
+ADB = os.environ.get("SHJ_ADB", r"C:\Program Files\Netease\MuMu\nx_main\adb.exe")
+SERIAL = os.environ.get("SHJ_SERIAL", "127.0.0.1:7555")
 
 
 def adb(*args: str, binary: bool = False):

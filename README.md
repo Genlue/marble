@@ -15,14 +15,14 @@
 | 版本 | v1.0.0（versionCode 1） |
 | 编译 / 目标 SDK | Android 17：compileSdk **37.2**，targetSdk **37** |
 | 最低系统 | Android 13（API 33，GlassUI 模糊管线要求的底线） |
-| 实测环境 | MuMu 模拟器，**Android 15 / API 35**，1080 × 1920，浅色与深色主题 |
+| 实测环境 | MuMu 6.8.23.0，**Android 15 / API 35**（主手工测试）；Google Android Emulator 37.4.5，**Android 17.2 / API 37**（release 复核），均 1080 × 1920 |
 | 安装包 | [`dist/手记-v1.0.0.apk`](dist/手记-v1.0.0.apk)（release，2.7 MB，R8 + 资源压缩） |
 | 调试包 | [`dist/手记-v1.0.0-debug.apk`](dist/手记-v1.0.0-debug.apk)（42 MB，可与正式包共存） |
-| 源码包 | [`dist/手记-v1.0.0-source.zip`](dist/手记-v1.0.0-source.zip)（35 MB，含 `glassui-maven/`、图标生成脚本、文档与截图；不含 `reference/`、构建产物与本机路径） |
+| 源码包 | [`dist/手记-v1.0.0-source.zip`](dist/手记-v1.0.0-source.zip)（约 42 MB，含 `glassui-maven/`、图标生成脚本、文档与 Android 17.2 复核截图；不含 `reference/`、构建产物与本机路径） |
 | 校验值 | [`dist/SHA256SUMS.txt`](dist/SHA256SUMS.txt) |
 | 示例备份 | [`samples/shouji-demo-backup.zip`](samples/shouji-demo-backup.zip)（4 篇 · 4 种版式 · 5 张照片） |
 
-> **关于 Android 版本**：应用使用 Android 17 的 SDK（API 37.2）编译、targetSdk 37，并按 Android 17 的边到边显示与备份规则适配；但当前 MuMu 模拟器只有 Android 15（API 35）镜像，所以运行层面的全部手工验证是在 API 35 上完成的，没有在 API 37 真机/镜像上实际跑过。详见 [测试报告](docs/TEST_REPORT.md)。
+> **关于 Android 17**：应用使用 Android 17 的 SDK（API 37.2）编译、targetSdk 37。**MuMu 模拟器目前没有 Android 17 环境**——本机 MuMu 6.8.23.0 的两个实例均为 Android 15.0；`MuMuManager.exe upgrade --vmindex 0 --android_version 17` 返回 `unsupported upgrade target Android version: 17`（errcode 60018），官网也仍以 Android 15 为最新镜像。因此除 MuMu Android 15 全套手工测试外，另安装了官方 **Android 17.2（API 37.2）Google APIs x86_64 系统镜像**，在 Android Emulator 上安装同一份 release APK 复核：冷启动、首页、滚动时金字塔模糊与玻璃胶囊、详情、更多/筛选玻璃面板、系统文件选择器导入示例备份（4 篇 / 5 张照片）、定位权限弹窗、杀进程重启后数据保留均通过（截图见 [Android 17.2 复核截图](docs/screenshots/android17/README.md)）。定位地名解析在 API 37 模拟器上因 GNSS 注入未取得 fix，仍以 MuMu Android 15 的实测为准。
 
 ---
 
@@ -88,7 +88,7 @@
 
 ## 截图
 
-全部截图来自最终 release 构建（除特别说明），1080 × 1920，拍摄于 MuMu Android 15 模拟器。更多见 [`docs/screenshots/`](docs/screenshots/)。
+下表截图来自最终 release 构建，1080 × 1920，拍摄于 MuMu Android 15 模拟器；Android 17.2 模拟器上的复核截图见 [`docs/screenshots/android17/`](docs/screenshots/android17/README.md)。更多见 [`docs/screenshots/`](docs/screenshots/)。
 
 | | |
 | --- | --- |
@@ -100,6 +100,18 @@
 | ![搜索](docs/screenshots/15_search_results.png) 搜索：结果与地名 | ![全屏大图](docs/screenshots/26_image_viewer.png) 全屏大图查看 |
 
 ![编辑页生成预览](docs/screenshots/24_preview_quote.png)
+
+### Android 17.2（API 37）实测复核
+
+同一份 release APK 在官方 Android 17.2 系统镜像（Google APIs x86_64 r08）+ Android Emulator 37.4.5 上运行；1080 × 1920，冷启动空态、导入示例备份、滚动顶纱、详情与玻璃面板全部正常。
+
+<p>
+  <img src="docs/screenshots/android17/01_home_empty.png" width="30%" alt="Android 17.2 首次启动空态">
+  <img src="docs/screenshots/android17/05_home_scrolled.png" width="30%" alt="Android 17.2 滚动：金字塔模糊与玻璃胶囊">
+  <img src="docs/screenshots/android17/07_more_sheet.png" width="30%" alt="Android 17.2 更多操作玻璃面板">
+</p>
+
+![Android 17.2 首页（已导入示例备份）](docs/screenshots/android17/04_home_demo.png)
 
 ---
 
@@ -206,12 +218,13 @@ $env:JAVA_HOME = "C:\path\to\jdk-21"
 
 - **单测**：`NoteIntelligenceTest` 13 / 13 通过（0 失败、0 跳过）。
 - **构建**：debug、release（R8 + 资源压缩，2.7 MB）均成功；release 包在模拟器上冷启动并完成首页、导入、定位、编辑、预览、导出等验证。
+- **Android 17.2 / API 37 复核**：官方 Android 17.2 Google APIs x86_64 镜像 + Android Emulator 37.4.5（WHPX）；release 冷启动、玻璃/顶纱、4 篇示例导入、定位权限弹窗、重启持久化均通过。MuMu 6.8.23.0 官方最高 Android 15，无法建立 Android 17 实例；已通过 CLI 与官网核实并记录在测试报告。
 - **定位**：权限弹窗 → 允许 → 得到 `大连市 · 长海县`（最终版 `localityLanguage=zh-Hans`）；系统代理设为 `127.0.0.1:9` 后仍成功，证明 `Proxy.NO_PROXY` 生效。
 - **备份**：导出 4 篇/5 图 → 归档 672 KB，解包含 4 篇完整手记；重复导入跳过 4 篇；清空（notes.json 为空、images 目录清空）后从备份恢复，冷启动后仍在。
 - **玻璃**：底部面板文字在最终版中恢复为全对比度；关闭了 GlassUI 在 MuMu 上会产生纯白锯齿边的加色 bloom stroke，改用干净的抗锯齿细边；所有截图见上。
 - **图标**：按反馈把自适应图标内容缩小（半径 39dp → 34.5dp）并向右下移 2.2dp；圆角主图标的裁切也同步缩小约 8% 并向右下偏；单色主题图标重画为清晰的记事本 + 笔线形。
 
-未实测或仍有边界的部分请直接看 [测试报告](docs/TEST_REPORT.md) 的「未覆盖与已知边界」一节，包括：API 37 真机运行、系统分享面板实际发送、拒绝定位权限 / 离线时坐标回退的真机路径、超大备份与损坏归档的边界样例、平板与横屏。
+未实测或仍有边界的部分请直接看 [测试报告](docs/TEST_REPORT.md) 的「未覆盖与已知边界」一节，包括：Android 17 真机 / Google 服务环境（当前是 Android 17.2 模拟器）、MuMu Android 17（厂商未提供）、系统分享面板实际发送、拒绝定位权限 / 离线时坐标回退的真机路径、API 37 模拟器上的 GNSS 地名解析、超大备份与损坏归档的边界样例、平板与横屏。
 
 ---
 
