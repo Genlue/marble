@@ -274,7 +274,7 @@
 
 ## 7. 2026-12-27 修复轮（标题 / 输入法 / 首页）
 
-> 环境：MuMu 6.8.23.0，Android 15（API 35），1080 × 1920 / 480 dpi；release 修复包（2.82 MB，R8；`app/build/outputs/apk/release/app-release.apk`，已复制为 `dist/手记-v1.0.0-fix-20261227.apk`，SHA‑256 `18cd37e7db165566a55c62329ba2636d2299876f210cd43028d93a0da934396b`）覆盖安装到原有 `com.shouji.notes`（保留 4 篇示例手记）；debug 修复包用于 53 篇分页数据。输入法：ADBKeyboard 注入中文；遮挡复现与验证临时使用开源可见键盘 Unexpected Keyboard（验证后卸载并恢复 ADBKeyboard 为默认、`show_ime_with_hard_keyboard=0`）。MuMu 自带搜狗输入法本实例 `Requested h=0`，无法用于遮挡复现。
+> 环境：MuMu 6.8.23.0，Android 15（API 35），1080 × 1920 / 480 dpi；release 修复包（2.82 MB，R8；`app/build/outputs/apk/release/app-release.apk`，已复制为 `dist/手记-v1.0.0-fix-20261227.apk`，SHA‑256 `18cd37e7db165566a55c62329ba2636d2299876f210cd43028d93a0da934396b`）覆盖安装到原有 `com.shouji.notes`（保留 4 篇示例手记）；debug 修复包用于 53 篇分页数据。输入法：ADBKeyboard 注入中文；遮挡复现与验证临时使用开源可见键盘 Unexpected Keyboard（验证后卸载并恢复 ADBKeyboard 为默认、`show_ime_with_hard_keyboard=0`）。MuMu 自带搜狗输入法本实例 `Requested h=0`，无法用于遮挡复现。 修复轮的本地过程构建为 `dist/手记-v1.0.0-fix-20261227.apk`（SHA‑256 `18cd37e7…4396b`，versionName 1.0.0）；正式发布的 v1.0.1 由 GitHub Actions 重新构建（见 7.3，APK 为另一个文件，签名证书一致）。
 
 ### 7.1 修复内容
 
@@ -310,6 +310,21 @@
 | R17 | 测试环境恢复 | PASS | 卸载临时输入法 Unexpected Keyboard；默认输入法恢复 `ADBKeyboard`；`show_ime_with_hard_keyboard=0`；清空 debug 包内 53 篇测试数据；release 包原有 4 篇示例数据保留 |
 
 > 未覆盖：系统字体 200% / 横屏 / 平板 / 折叠屏下的面板滚动；仅验证 1080 × 1920 竖屏默认字号。键盘高度按 MuMu 上可见测试 IME 实测（约 850 px），其它输入法高度不同但均由 insets 驱动。
+
+### 7.3 v1.0.1 自动发布（GitHub Actions）
+
+| 项 | 值 |
+| --- | --- |
+| 版本 | v1.0.1（versionCode 2） |
+| 工作流 | `.github/workflows/release.yml`：tag `v*` 触发发布；`workflow_dispatch` 只试跑构建并上传 artifact，不创建 Release |
+| 试跑 | [run 52080414609](https://github.com/Genlue/shouji/actions/runs/52080414609) success：单测 20 / 20 → assembleRelease → apksigner 校验 → artifact 上传；发布步骤按预期跳过 |
+| 发布运行 | [run 52081194770](https://github.com/Genlue/shouji/actions/runs/52081194770) success（tag `v1.0.1` → commit `6aadb0a`，走「Release 已存在 → 覆盖资产 / 更新说明」分支） |
+| Release | <https://github.com/Genlue/shouji/releases/tag/v1.0.1>（Latest；标题「手记 v1.0.1 · 把日子，记成故事」；正文取自 `docs/release-notes-v1.0.1.md`） |
+| 资产 | `shouji-v1.0.1.apk`（2,819,140 bytes，SHA-256 `2a9cb7352731903914e60a3e1a6c83df03365e7e22cf22a1e4a1ea00c42d4c13`）、`SHA256SUMS.txt`（173 bytes，SHA-256 `9a259b6c3ba484dfd61f0cb044c80e3c2f8d632567b1810c7c30239309baf896`，其中 APK 与示例备份哈希和下载文件一致）、`shouji-demo-backup.zip`（646,166 bytes，SHA-256 `3e6ced54bf59c2f6129100932a3ac22ddbfa21ec814c19b12726d0db6cca6d87`） |
+| 签名与版本 | 重新下载 Release 的 APK 后验证：APK Signature Scheme **v2** 通过；证书 SHA-256 `65f6ac7052d80fbb24b5e1fabd9c04e56ba791bb00fb193b63f339deafeb2c94`（与 v1.0.0 相同，可覆盖升级）；`aapt2 dump badging`：`versionName='1.0.1'`、`versionCode='2'` |
+| 覆盖安装 | 将 Release 下载的 APK `adb install -r` 到 MuMu（覆盖上一版修复构建）→ 成功；原有 4 篇手记 / 5 张照片保留；系统包信息 versionName 1.0.1 / versionCode 2；首页截图 `reference/release_1.0.1/installed_home.png` |
+| 签名 Secrets | `SHOUJI_KEYSTORE_B64`（与本机 `~/.android/debug.keystore` 相同的证书，base64）、`SHOUJI_KEYSTORE_PASSWORD`、`SHOUJI_KEY_ALIAS`、`SHOUJI_KEY_PASSWORD`；工作流构建前解码到 `$RUNNER_TEMP/shouji.keystore`，构建后由 apksigner 校验证书 |
+| 过程中修复的 CI 问题 | ① runner 的新版 sdkmanager 不再有 `tools` 包，`android-actions/setup-android@v3` 失败 → 移除该 action，直接用 runner 预装 SDK，并按 `sdkmanager --list` 输出自动选择 `platforms/android-37.2`（斜杠，新）或 `platforms;android-37.2`（分号，旧）包名安装；② 发布后校验用了 gh 不支持的 `isLatest` 字段 → 改为 `tagName,isDraft,isPrerelease`，重打 tag 触发后最终运行全绿 |
 
 ---
 
