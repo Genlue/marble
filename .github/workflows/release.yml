@@ -170,4 +170,4 @@ jobs:
               --notes-file "$NOTES" \
               --latest
           fi
-          gh release view "$GITHUB_REF_NAME" --json url,name,isLatest,assets
+          gh release view "$GITHUB_REF_NAME" --json url,name,tagName,isDraft,isPrerelease,assets
