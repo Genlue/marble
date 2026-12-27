@@ -1,0 +1,229 @@
+# 测试报告 · 手记 v1.0.0
+
+> 测试日期：2026‑12‑27（Asia/Shanghai）  
+> 结论：**通过**。13 / 13 单元测试通过，debug 与 release 均构建成功；release 包在 MuMu Android 15（API 35）上完成冷启动、首页、搜索/筛选、详情、编辑、发布、草稿、删除撤销、主题、定位、备份导出/导入/清空恢复等验证。  
+> 重要边界：编译/目标为 **Android 17 / API 37.2 / targetSdk 37**，但本机模拟器只有 **Android 15 / API 35**，没有在 API 37 系统上运行过。文末列出未覆盖项。
+
+## 1. 环境与产物
+
+| 项 | 值 |
+| --- | --- |
+| 主机构建 | Windows；Git Bash；JDK 21（Adoptium）；`gradle-wrapper` 直接调用 |
+| 构建链 | Gradle 9.9.4 · Android Gradle Plugin 9.5.3 · Kotlin 2.5.0 · Compose UI 1.13.0 · Material3 1.5.0 · kotlinx.serialization 1.13.0 |
+| Android SDK | compileSdk **37.2** · build-tools **37.0.0** · targetSdk **37** · minSdk **33** |
+| GlassUI 依赖 | `glassui-maven/` 中 `top.yukonga.miuix.kmp:*-android:0.9.5-07186eb-SNAPSHOT`（来自 Genlue/GlassUI `android-overlay`） |
+| 运行设备 | MuMu 模拟器，**Android 15 (API 35)**，1080 × 1920，ADB `127.0.0.1:7555` |
+| 被测正式包 | `com.shouji.notes` v1.0.0（versionCode 1），release，R8 + shrinkResources，APK 2.67 MB |
+| 被测调试包 | `com.shouji.notes.debug` v1.0.0-debug，42 MB，与正式包并存 |
+| 正式包 SHA‑256 | `c0efabf53f00686ac019de9017f0d33d6b60641acc0fdf303010155f6aaba97c` |
+| 签名 | APK Signature Scheme v2；Android Debug 证书（CN=Android Debug, O=Android, C=US） |
+| 自动化辅助 | `tools/ui.py`：`adb shell uiautomator dump` 定位节点 + `adb shell input tap/swipe/keyevent`；ADBKeyboard 仅作为测试用输入法注入中文，**未打进应用** |
+
+`aapt2 dump badging` 实测：`package name='com.shouji.notes' versionName='1.0.0' platformBuildVersionName='17' compileSdkVersion='37' targetSdkVersion='37'`，`application-label='手记'`，权限仅 `ACCESS_COARSE_LOCATION`、`ACCESS_FINE_LOCATION`、`INTERNET`（另有系统自动注入的 `…DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`，非应用申请）。
+
+## 2. 自动化测试
+
+### 2.1 单元测试
+命令：`gradle-wrapper :app:testDebugUnitTest --console=plain`（JDK 21）  
+结果：`tests=13, failures=0, errors=0, skipped=0`，耗时约 0.13 s（`app/build/test-results/testDebugUnitTest/TEST-com.shouji.notes.NoteIntelligenceTest.xml`）。
+
+| # | 用例 | 断言要点 | 结果 |
+| --- | --- | --- | --- |
+| 1 | sunset note gets editorial title and healing mood | 晚霞正文 → 标题「下班路上的粉橘色晚霞」、治愈、晚霞橘、杂志感 | PASS |
+| 2 | lazy weekend becomes a cozy two character mood | 「睡到自然醒…什么都不做」→ 标题「睡到自然醒的周末」、松弛、手账拼贴 | PASS |
+| 3 | bakery note prefers the menu style two noun title | 海盐卷/冰美式 → 标题「海盐卷配冰美式」、温暖、明信片、标签烘焙/咖啡 | PASS |
+| 4 | blank page defaults to warm daily paper | 空输入不崩溃，给出「日常」兜底 | PASS |
+| 5 | quiet reflection stays gentle for tired writing | 加班到很晚 / 想家 → 感怀、留白札记、标题含影子/想家/街之一 | PASS |
+| 6 | short very casual writing still receives a complete title | 「好累。」→ 感怀、留白札记、标题长度 4–16 | PASS |
+| 7 | image only note is read from light and colour | 亮暖横图 → 雀跃、明信片、标题「被镜头留住的午后」、标签影像；暗冷图 → 感怀、杂志感、夜色、暮山蓝 | PASS |
+| 8 | long text with one photo gives writing the center stage | 一图长文 → 留白札记，文字居中 | PASS |
+| 9 | multiple warm photos become a scrapbook collage | 多张暖调高饱和照片 → 手账拼贴 | PASS |
+| 10 | layout variants cycle in a predictable order | `layoutVariants` 覆盖四态且首项为当前版式；纯文字时排除明信片 | PASS |
+| 11 | old note gets its title without repeating today | 正文以「今天」开头时，标题不复读「今天」而保留具体事件 | PASS |
+| 12 | body normalization keeps paragraphs and trims trailing blank lines | 段落保留、尾部空行去除 | PASS |
+| 13 | explicit hashtags are respected first | 显式 #标签 优先保留 | PASS |
+
+> 单元测试覆盖纯逻辑（智能/版式/归一化）。图片解码、JSON 存储、SAF 备份、定位权限等依赖 Android 运行时，由下面的真机手工用例覆盖。未编写仪器化（androidTest）测试与 UI 自动化测试套件。
+
+### 2.2 构建
+- `:app:assembleDebug`、`:app:assembleRelease` 均 `BUILD SUCCESSFUL`（`reference/build_final5.log`）。
+- Release 经 R8 minify 与资源压缩，无缺失类/资源导致的运行崩溃；冷启动后 `logcat` 无 `FATAL EXCEPTION`。
+- release APK 多次覆盖安装（`adb install -r`）后原有手记、照片、收藏、位置与登录权限状态保留。
+- 图标资源重新生成后再次构建并安装验证（应用内品牌图标正常显示，自适应图标资源随包）。
+
+## 3. 手工验证矩阵
+
+> 「release」指正式包；未标注的为最终 release 上的验证；过程材料见 `reference/screens/` 与 `docs/screenshots/`。结果为实际观察，不把未执行的项目写成通过。
+
+### A. 首页、导航与筛选
+
+| # | 检查项 | 结果 | 证据 / 备注 |
+| --- | --- | --- | --- |
+| A1 | release 首次启动（全新数据） | PASS | 空状态插画 +「第一张照片，会是什么颜色？」+ 写下第一篇 + 底部写手记；无崩溃（`reference/screens/68_release_first_launch.png`） |
+| A2 | 导入示例后有 4 篇 / 5 张照片，首页及统计正确 | PASS | `已收录 4 篇`、`5 张照片 · 都在本机`、`4 篇`；`docs/screenshots/01_home.png` |
+| A3 | 顶部胶囊为单行，品牌/筛选/搜索/设置不换行不遮挡 | PASS | `01_home.png`、`02_home_scrolled_pyramid_blur.png`；筛选名随状态变为「有图 / 收藏 / 文字」 |
+| A4 | 滚动内容穿过滤镜：内容在胶囊与顶部纱幕下被模糊/折射 | PASS | 滚动截图 `02_home_scrolled_pyramid_blur.png`（胶囊内可见日落、黄昏胶片色被透镜折射）、`03_home_journal_postcard.png`（胶带与拍立得穿过顶部） |
+| A5 | 卡片按版式渲染：杂志感 / 明信片 / 手账拼贴 / 留白札记 | PASS | 首页 `01/03`；详情 `10–13` |
+| A6 | 点击卡片进入详情，返回保留浏览状态 | PASS | 多轮导航；返回后首页与筛选状态保留 |
+| A7 | 筛选面板：点顶部筛选胶囊打开玻璃 Sheet；选「有图」→ 2 篇；「收藏」→ 2 篇（午后、拿铁）；「文字」→ 4 篇；重置「全部」→ 4 篇 | PASS | 有图为 debug 数据 3 篇中筛出 2 篇；收藏/文字/全部在 release 上验证；`04_filter_sheet_glass.png` |
+| A8 | 草稿横幅只出现在「全部」；「最近编辑 · …」摘要显示正文 | PASS | `reference/screens/48_home_draft_banner.png`；切换筛选后横幅消失（debug） |
+| A9 | 空筛选结果 / 0 篇空状态展示 | 未覆盖 | 未构造「筛选后为空」的专门截图；仅验证过无手记时的全空首页 |
+| A10 | 编辑手记返回后回到首页而非详情 | PASS（现状记录） | 放弃修改后回到首页；数据保持原样；若希望回到详情页可后续优化 |
+
+### B. 编辑、智能与发布
+
+| # | 检查项 | 结果 | 证据 / 备注 |
+| --- | --- | --- | --- |
+| B1 | 从首页「写手记」进入，顶部单行胶囊（返回 / 随手记 / 存草稿）+ 标题区 | PASS | `22_composer_location_glass.png` |
+| B2 | 文本框输入中文（ADBKeyboard 注入）、多行显示、字数上限 5000 | PASS | 多次中英文输入正常；`23_editor_live_insight.png` |
+| B3 | 实时「手记会这样读」：标题、情绪、标签、配色、版式随输入更新 | PASS | 「雨停之后…热豆浆…回家」→ 标题「楼下的小路亮晶晶的」、温暖、#雨 #回家、留白札记·玫瑰茶（`23_editor_live_insight.png`）；「什么也不做…刚刚好」→ 松弛（`24` 历史截图/`reference/screens/24…`） |
+| B4 | 晚霞标题修正：新算法生成「下班路上的粉橘色晚霞」而非旧「下班的晚霞」 | PASS | debug 新建晚霞 → 预览标题正确（`reference/screens/32_c_preview_fixedtitle.png`）；旧数据导入后标题仍保留旧值（无损） |
+| B5 | 多选照片：一次选 3 张 → 封面标记、顺序、3/9 计数 | PASS | 选早餐、花、咖啡 → `3 / 9 · 第一张作封面`、已选照片 1–3（debug） |
+| B6 | 照片调整顺序 / 移除单张 / 选满 9 张 / 超过 9 张 | 未覆盖 | 仅验证多选与 1 张、3 张；代码有移除与上限逻辑 |
+| B7 | 无照片纯文字 → 留白札记；有标题、标签、定位 | PASS | debug 新建「什么也不做的午后」发布 → 详情；`docs/screenshots/10_detail_quote.png`（示例数据同版式） |
+| B8 | 一键成稿 → 预览；可轮换版式（多种照片数量） | PASS | 3 图：杂志感 → 明信片（叠片 +2）→ 手账拼贴（+1）三次预览（`reference/screens/54–56`）；纯文字 → 留白札记（`24_preview_quote.png`） |
+| B9 | 发布「收进手记」→ 详情页；首页/统计/月分组更新 | PASS | debug 多次发布；release 导入示例 4 篇；`手记已更新`/`已收录` 文案 |
+| B10 | 存草稿 → 首页草稿横幅；点击继续写，正文恢复 | PASS | `reference/screens/48_home_draft_banner.png`、`49_resume_draft.png`；重启后草稿仍在（debug `notes.json`） |
+| B11 | 退出编辑有未保存内容 → 玻璃确认面板；「不保存」丢弃 | PASS | `reference/screens/63_exit_prompt_glass.png`（新笔记：存为草稿 / 继续写 / 不保存）；release 上执行「不保存」，统计保持 4 篇 |
+| B12 | 编辑已发布手记：预填正文、照片、定位；顶部「编辑手记」 | PASS | debug 打开晚霞：文本「下班路上…」、已选照片 1、位置「大連市 · 长海县」均回填 |
+| B13 | 编辑修改 → 预览「保存修改」→ 详情显示修改、Snackbar「手记已更新」，不新增重复笔记 | PASS | 追加「 记一笔。」保存；`notes.json` 仍 4 条（3 发布 + 1 草稿），原正文更新、标题/位置保留；`reference/screens/debug_edit_saved_detail.png` |
+| B14 | 放弃对已发布手记的修改 → 原手记不变 | PASS | 清除定位后返回 → 提示「放弃本次修改？」→ 放弃修改；首页仍 3 篇 2 图；`notes.json` 位置未变（仅在编辑态清除，未落盘） |
+| B15 | 手动改标题 Sheet：输入框、字数计数、智能标题说明、按钮；保存新标题 / 用回智能标题 | 部分覆盖 | 面板打开、可读、键盘弹起正常（`reference/screens/58_title_edit_glass.png`）；未实际提交自定义标题/一键恢复 |
+| B16 | 编辑已发布手记时点击「一键成稿」后取消/返回是否保留修改 | 未覆盖 | 未专门走此分支；代码与预览返回路径共用 |
+| B17 | 分享为文字 → 系统分享面板发送 | 未覆盖 | 更多面板中的入口可见；未在系统分享面板实际发送 |
+
+### C. 详情、收藏、版式轮换与撤销
+
+| # | 检查项 | 结果 | 证据 / 备注 |
+| --- | --- | --- | --- |
+| C1 | 四种版式详情页：杂志感、明信片、手账拼贴、留白札记 | PASS | release 示例：`13_detail_magazine.png`、`11_detail_postcard.png`、`12_detail_journal.png`、`10_detail_quote.png` |
+| C2 | 详情显示定位行「此刻定位 + 地名」、标签、相对时间、日期 | PASS | `10_detail_quote.png`、`13_detail_magazine.png`（大连市 · 长海县）、`reference/screens/34_detail_full_scrolled.png` |
+| C3 | 收藏点亮/取消并持久化 | PASS（debug 交互） | debug 点击收藏，实心心形；示例备份中 2 篇 isFavorite=true；收藏筛选得 2 篇。未单独对 release 做「点击切换后重启」验证 |
+| C4 | 更多面板（GlassUI 玻璃）：改标题、换版式、分享、导入导出、删除；文字可读 | PASS | `14_detail_more_sheet_glass.png`（最终版加深了副标题墨色）；三个底部面板均清晰 |
+| C5 | 已保存手记换版式：更多 → 换一种版式，连续四次回到原版式 | PASS | debug 晚霞手记：杂志感 → 明信片 → 手账拼贴 → 留白札记 → 杂志感，顶部胶囊与画面同步变化 |
+| C6 | 删除确认玻璃面板 → 删除 → 首页 Snackbar「已删除这篇手记」 | PASS | debug 删除 2 篇过程；Snackbar 文案与「撤销」按钮可见 |
+| C7 | 删除后立即点「撤销」→ 手记恢复（含照片、位置、版式），Snackbar「已恢复手记」 | PASS | 单次连续操作脚本验证：删除「什么也不做的午后」→ Snackbar 8s 内点撤销 → `已收录 3 篇` + `已恢复手记`；`reference/screens/64_after_undo_verified.png` |
+| C8 | 撤销窗口结束后不再能恢复（待删除态清理） | 未覆盖 | 只验证了窗口内恢复 |
+| C9 | 大图查看：点击照片打开，黑底 Fit，返回关闭 | PASS | `docs/screenshots/26_image_viewer.png`（占位渐变泄漏已修：背景改为透明黑底） |
+| C10 | 大图双指缩放、拖动、双击复位、多图滑动切换 | 未覆盖 | 仅验证单图打开/关闭；手势代码存在但未在模拟器实际多指验证 |
+| C11 | 没有照片的手记点击照片区域不异常 | PASS | 纯文字卡片/详情不显示照片入口，无崩溃 |
+| C12 | 旧手记（早期标题「下班的晚霞」）补齐定位/标题的迁移 | PASS（设计） | 旧数据导入后标题保留；定位只在新编辑时产生；无自动改写历史正文/标题 |
+
+### D. 搜索
+
+| # | 检查项 | 结果 | 证据 / 备注 |
+| --- | --- | --- | --- |
+| D1 | 点搜索胶囊进入搜索页，自动聚焦弹键盘 | PASS | `15_search_results.png` |
+| D2 | 输入「晚霞」→「找到 2 篇」+ 命中卡片、关键词片段、标签、定位 | PASS | `15_search_results.png`；release 示例中匹配「下班路上的粉橘色晚霞」等 |
+| D3 | 清空搜索按钮 / 取消返回首页 | PASS | 清空后回到空搜索态；取消/返回后首页恢复 |
+| D4 | 标签或地名关键词搜索 | 未覆盖 | 搜索匹配标题/正文/标签/地名（代码），本次只输入了正文词「晚霞」 |
+| D5 | 空结果提示与无结果插画 | 未覆盖 | 未输入不存在词专门截图；空结果文案已实现 |
+| D6 | 中文输入组合、粘贴、英文/数字 | 部分覆盖 | ADBKeyboard 注入了中文与标点；未测英文键盘/粘贴/IMM 候选栏 |
+
+### E. 备份、清空与恢复
+
+| # | 检查项 | 结果 | 证据 / 备注 |
+| --- | --- | --- | --- |
+| E1 | debug 导出 3 篇 2 图 → SAF 保存到 Download；Snackbar「已导出 3 篇手记 · 195 KB」 | PASS | 文件 `手记-备份-20261227-1335.shouji.zip`；拉回为 `samples/real-export-20261227.shouji.zip`；`reference/screens/38_export_done.png` |
+| E2 | release 导出 4 篇 5 图 → SAF 保存到 Download；文件 672 KB；Snackbar 与统计 | PASS | `/sdcard/Download/手记-备份-20261227-1416.shouji.zip`；拉回为 `samples/release-export-4notes.shouji.zip`；解包 6 个条目（1 JSON + 5 JPG） |
+| E3 | 导出归档结构、UTF‑8 中文标题、4 种版式、收藏与定位字段 | PASS | Python `zipfile/json` 校验：4 notes，标题/版式/图片数/收藏/位置均正确；`backup.json` format=shouji-backup v1 |
+| E4 | 重复导入同一备份 → 不新增，跳过 3 篇（debug） | PASS | Snackbar「没有新的手记可导入，跳过 3 篇重复手记」（`reference/screens/40_import_duplicate_result.png`） |
+| E5 | 清空全部：二次确认 → notes.json 为空、images 目录为空；相关 Snackbar | PASS | debug `files/notes.json` 长度 23，`notes:[]`；`files/images` 空目录；确认面板截图 `docs/screenshots/20_confirm_sheet_glass.png` |
+| E6 | 清空后导入刚导出的备份 → 3 篇 2 图恢复；强制停止重启后仍在 | PASS | `reference/notes_after_restore.json` 3 条；`45_after_restore_restart.png`；冷启动后首页 3 篇 |
+| E7 | release 全新安装导入示例备份 → 4 篇 5 图；重启后仍在；导入响应快 | PASS | `samples/shouji-demo-backup.zip` 导入 release，首页 `已收录 4 篇`；多次 `am force-stop` 重开仍在 |
+| E8 | release 重复导入示例备份 → 全部跳过（不覆盖已有/不新增） | 未在 release 重跑 | debug 已验重复跳过；release 仅导入一次；同一 `BackupManager` 代码路径 |
+| E9 | 导入校验失败无损：损坏 ZIP / 缺 backup.json / 缺图 / 路径穿越 / 超限 | 未覆盖 | 代码包含这些校验与错误文案；未在设备上构造坏样例逐项验证 |
+| E10 | 导入备份时照片重新解码/压缩、元数据重算；原图尺寸到 2048 上限 | PASS（间接） | 示例备份图片以原始 1200px 作为输入，导入后缩略图/大图写入 `files/images/`，版式正常；`ImageProcessor` 单图解码/缩放被多轮导入触发 |
+| E11 | SAF 不需要存储权限；拒绝/取消文件选择不修改数据 | 部分覆盖 | 导出/导入均通过系统 DocumentsUI；未单独测试取消选择器；manifest 无存储权限 |
+| E12 | 空状态/无照片手记导出导入 | PASS | 纯文字手记（0 图）随 4 篇备份正常导出导入 |
+
+### F. 定位与隐私
+
+| # | 检查项 | 结果 | 证据 / 备注 |
+| --- | --- | --- | --- |
+| F1 | 首次点「获取定位」弹出系统运行时权限（精确 / 大致，仅使用期间 / 不允许） | PASS | `21_location_permission.png`（release） |
+| F2 | 允许后 10s 内得到新定位并显示地名 | PASS | release 最终版：`大连市 · 长海县`（`22_composer_location_glass.png`）；debug 首轮也成功 |
+| F3 | 地名使用简体中文（`zh-Hans` 修正「大連市」繁体） | PASS | release final：`大连市 · 长海县`；接口直连验证 `zh-Hans` 返回辽宁省/大连市/长海县 |
+| F4 | 系统代理不可用时仍能地名解析（忽略系统代理） | PASS | 设 `settings put global http_proxy 127.0.0.1:9` → 点更新定位 → 仍得 `大連市 · 长海县`（debug 版，当时 `zh` 参数）；随后 `settings delete global http_proxy` 恢复 null（`reference/screens/66_proxy_set_locating.png`、`67_proxy_bypass_location.png`）。实现使用 `Proxy.NO_PROXY`；最终版保持同一代码并已重新定位成功 |
+| F5 | 位置随 Composer 会话保存；保存后首页卡片、详情、搜索显示定位行 | PASS | debug 保存后首页/详情/搜索可见；示例数据 4 篇均有「大连市 · 长海县」`此刻定位` 行 |
+| F6 | 编辑旧手记时定位回填；清除定位后不保存不影响原值 | PASS | debug 已保存晚霞：编辑页显示「大連市 · 长海县」；点「移除定位」→ 变回「让手记知道，这一刻在哪里」+「获取定位」；退出选择「放弃修改」后未落盘 |
+| F7 | 编辑页「更新」按钮可重新定位 | PASS（debug） | 代理测试中即为对已有位置点「更新」，成功覆盖；最终版未重复点更新（首次定位成功） |
+| F8 | 更新定位后若正在解析时退出编辑页，结果不写入其他手记 | 未覆盖（代码已处理） | `noteId` 会话校验；未用慢网/断网专门验证竞态 |
+| F9 | 拒绝定位权限后的提示与再次请求 | 未覆盖 | 只走了「允许」分支；拒绝文案与 `hasPermission` 分支在代码中，未实机点「不允许」 |
+| F10 | 系统定位开关关闭时提示；无信号时提示或坐标回退 | 未覆盖 | 未强制关定位/断网；API 返回失败时 `coordinateLabel` 回退存在但未在线下触发 |
+| F11 | 内容与照片不随定位请求上传；仅经纬度、无账号 | PASS（代码审查 + 权限范围） | 请求只见 `latitude/longitude/localityLanguage`、UA；无分析 SDK；网络权限仅该处使用 |
+| F12 | 系统云备份/换机迁移关闭 | 代码核验 | `allowBackup=false`，`dataExtractionRules` 与 `backup_rules` 全部 `exclude`；未通过 `bmgr`/云备份实测 |
+| F13 | 网络在界面上的告知 | PASS | 设置页「端侧智能，不上传任何内容」与「液态玻璃」说明已更新；截图 `17_settings_about.png` |
+
+### G. 设置、主题、图标与稳定性
+
+| # | 检查项 | 结果 | 证据 / 备注 |
+| --- | --- | --- | --- |
+| G1 | 设置顶部：外观三选一，数据统计（4/5/0/字数）、导出/导入入口 | PASS | `16_settings.png`；统计数字与导入数据一致 |
+| G2 | 深色模式切换 | PASS | 点「深色」立即切换；`18_settings_dark.png`、`19_home_dark.png`；深色选中块用深墨字，对比度好 |
+| G3 | 浅色模式切回；默认「跟随系统」 | PASS（浅色） | 点「浅色」切回浅色并继续截图；跟随系统为首次默认，未在系统深色切换时专门验 |
+| G4 | 主题选择持久化（杀进程重启） | 未单独验证 | 写入 `SharedPreferences("shouji_settings")`；测试中多次重启后保持浅色，但因系统也是浅色，未隔离证明 |
+| G5 | 设置底部「开源组件与许可」/ 关于文案更新 | 部分覆盖 | 关于文案最终截图 `17_settings_about.png`；许可 Sheet 内容未打开逐条验 |
+| G6 | 清空入口与二次确认面板（含数量、不可恢复、建议备份） | PASS | `20_confirm_sheet_glass.png`（4 篇/5 图）；点「再想想」关闭不执行 |
+| G7 | 删除/清空/退出等危险操作字色可读，按钮有对比度 | PASS | 深红「清空全部」白字、退出面板「不保存」等；`20_confirm_sheet_glass.png`、`63_exit_prompt_glass.png` |
+| G8 | 液态玻璃「写手记」主按钮边缘：修复前纯白毛刺 → 修复后平滑细边 | PASS | 像素检查：修复前上缘 `rgb(255,255,255)`＋`rgb(255,245,216)`；修复后为抗锯齿过渡；截图 `62_crop_cta.png`、`docs/screenshots/01_home.png` |
+| G9 | 底部面板文字对比度修复（不自创玻璃） | PASS | 筛选/更多/清空/标题编辑面板在最终版均可读；`04/14/20` 截图；`14` 副标题墨色加深 |
+| G10 | 顶部胶囊/按钮在亮色、深色、照片、纯纸四种背景 | PASS | 首页、滚动、深色首页、详情/搜索；`01/02/19/15` 等 |
+| G11 | 应用图标：用户提供素材 → 圆角 / 自适应 / 单色；按反馈缩小并向右下移动；单色重绘 | PASS（预览） | `design/icon-preview.png`、`design/icon-512.png`、`tools/make_icons.py`；自适应前景 39→34.5dp、右下 2.2dp；圆角裁切缩小约 8% 并右移；单色线稿；已随最终 APK 构建；未在真实桌面启动器抽屉中截图核对蒙版效果 |
+| G12 | 应用内品牌图标（圆角主图）在顶部胶囊中显示正常 | PASS | `01_home.png`、`home_final_icon_crop.png` |
+| G13 | 草稿/发布/编辑/导入期间无 ANR 或闪退 | PASS | 上述流程执行后检查 `logcat -d -t … | grep FATAL EXCEPTION` 无输出；文件读写均在 IO 线程或快速原子写 |
+| G14 | 大图尺寸/长文/多图性能 | 部分覆盖 | 1200px 示例与 2048 上限逻辑；未用 9 张 2048px 原图或 5000 字满负载压测 |
+| G15 | 返回键 / 手势返回与面板层级 | PASS | `BackHandler` 优先关 Sheet（键盘打开时先收键盘）；面板关闭后再退页；多轮测试未见错层 |
+| G16 | 低电量/深色/字体放大/横屏/平板 | 未覆盖 | 仅 1080×1920 竖屏、默认字体缩放与浅/深色 |
+
+## 4. 关键缺陷与修复记录
+
+| 缺陷 | 现象 | 根因 | 修复 | 回归 |
+| --- | --- | --- | --- | --- |
+| 面板文字被洗白发灰 | 筛选/更多面板的文字对比度极低，「字都看不清了」 | `glassPanel` 的 `first` 纸色层绘制在内容之上（`drawFront`），α0.60 覆盖了文字 | 将 `glassPanel` 拆为 `matchParentSize` 独立底板层，内容在普通上层；`first` 提为 0.68/0.74；说明文字加深；强调字在浅色下压深 | 筛选、更多、清空、标题编辑、退出面板全部可读（`04/14/20`） |
+| 玻璃高光毛刺白边 | 主按钮/胶囊/面板边缘有纯白锯齿线；删除确认面板也有 | 库的加色 `drawLiquidBloomStroke` 在 MuMu/RuntimeShader 上饱和为纯白并抗锯齿不足 | `.stroke(false)` / `stroke = null` 关闭 bloom stroke；保留 blur/vibrancy/lens 核心；改用 1dp 抗锯齿细边（白 α0.62 浅 / α0.15 深 / 强调 α0.24） | 像素检查边缘无纯白线；截图与滚动 `01/02/04/14/20` |
+| 阴影被裁 / 过浓 | 玻璃阴影被 layer 切平或黑块太重 | 库默认 `showShadow` 的投影与轮廓 layer 冲突且半径偏重 | `showShadow=false`，自绘 8dp BlurMaskFilter 环境影，范围大于组件不被裁；按浅/深/着色调 α | 多页截图边缘自然、无矩形截断 |
+| 首页顶部两排胶囊 | 顶部太臃肿 | 早期把日期、筛选都做成胶囊 | 收拢为单行：品牌 + 当前筛选 + 搜索 + 设置；筛选放底部 Sheet；内容留白 74dp 与顶纱同高 | `01/02/04` |
+| 顶部只有透明按钮、无模糊 | 照片穿过顶部仍然锐利，玻璃感弱 | 只有胶囊内 blur，顶部区域没有背景处理 | 移植 GlassUI `LiquidTopBlur` 五级金字塔 + scrim，置于捕获层之上、chrome 之下 | `02` 滚动截图可见内容 / 胶带被逐级模糊 |
+| 图标偏大/显歪；单色糊成块 | 图标顶边、视觉重心偏上 / 单色主题是阴影剪影 | 自适应前景半径 39dp 且居中偏光心；单色直接取 alpha | 自适应前景 34.5dp + 右下 2.2dp；圆角主图裁切 1063→1150 且中心 (626,614)；单色重画线稿 | `design/icon-preview.png`、最终包构建安装 |
+| 大图查看器背景露出渐变条 | Fit 图片上下露出彩色占位渐变 | `SmartImage` 加载完成后仍画占位背景 | `placeholderBackground=false`（透明黑底），仅保留加载占位图标直到图片就绪 | `26_image_viewer.png` |
+| 撤销来不及点 | 删除 Snackbar 5.2s 内点不中 | 撤销窗口偏短、测试/用户操作需时间 | 带 action 的 Snackbar 延长到 8s；已验证窗口内恢复 | `已恢复手记`、`64_after_undo_verified.png` |
+| 繁体地名「大連市」 | BigDataCloud `zh` 返回繁体城市名 | 接口语言回退策略 | 改 `localityLanguage=zh-Hans`，返回简体「大连市 · 长海县」 | release 最终版 `22_composer_location_glass.png` |
+| 玻璃面板副标题仍偏灰 | 首轮修复后主文清晰，副标题在彩色透光上仍偏淡 | 使用 `inkFaint` / 过淡的 `inkSoft` | 面板副标题改为墨色 α0.68–0.74；设置深色选中块深字；填充强调色过 AA 工具 | `14_detail_more_sheet_glass.png` 等最终截图 |
+
+## 5. 未覆盖与已知边界
+
+请把以下当作「尚未实证」而不是「已确保不存在问题」：
+
+1. **Android 17 / API 37 运行**：本机只有 MuMu Android 15（API 35）镜像；compileSdk 37.2 / targetSdk 37 编译通过且在 35 运行正常，但未在 API 37 真机/模拟器验证新的系统行为、权限弹窗样式、边到边、预测性返回等。上线前应在 Android 17 设备上跑一遍。
+2. **权限拒绝 / 永久拒绝**：未实机点「不允许」或「不再询问」并验证后续提示；未测试"去设置开启"跳转（当前提示为 Snackbar）。相关代码分支存在但未真机走通。
+3. **离线 / 无定位信号回退**：`coordinateLabel` 回退、`LocationManager` 超时与缓存回退未在飞行模式/关闭定位下实测；只验证了有网络、有缓存定位的正常路径与坏系统代理下的解析成功。
+4. **导入损坏/恶意归档**：缺图、坏图、JSON 损坏、路径穿越、超 200MB、解压炸弹等用例未逐项构造；代码有校验与失败回滚，但未做安全审计级 fuzz。
+5. **大图手势与多图切换**：只验证单图打开/关闭；双指缩放、拖动、双击复位、左右滑切换未用多点触控实测。
+6. **编辑/分享未走分支**：修改自定义标题的保存、用回智能标题、分享为文字、从预览返回到编辑再保存、草稿直接发布、拒绝「继续写」等分支未逐项验证；分享面板未实际发送。
+7. **性能与极端数据**：9 张 2048 px 照片、5000 字、2000 篇、4000 条目导入、低内存/旋转/字体 200% 未压测；仅验证普通示例（4 篇 / 5 图）下流畅且无崩溃。
+8. **屏幕形态**：仅 1080×1920 竖屏；平板、折叠屏、分屏、横屏未验证；应用允许旋转，但布局未做专门横屏适配。
+9. **系统备份关闭**：仅通过 manifest / XML 代码核验，未用 `adb shell bmgr` 或实际云备份账号验证（模拟器无 Google 备份环境）。
+10. **图标桌面形态**：自适应蒙版由预览脚本模拟（圆形、圆角方形）；未在 MuMu 启动器抽屉里逐个核对真实厂商蒙版；单色主题图标需桌面支持才能显示（MuMu 启动器未验证）。
+11. **主题持久化**：观察到多次重启后保持浅色，但系统也是浅色，未能隔离验证「深色 → 杀进程 → 仍是深色」。
+12. **安全与合规**：明文 HTTPS + 系统证书校验；未做证书固定、未防止 root 设备本地数据被读取（依赖 Android 应用沙箱）；示例图片来自 Unsplash，正式商用请替换为自有内容。
+
+## 6. 回归清单（下次改动后建议重跑）
+
+```text
+□ ./gradlew :app:testDebugUnitTest  (13/13)
+□ :app:assembleRelease 成功、APK ≤ ~3MB、apksigner verify 通过
+□ 安装覆盖后原有数据保留；冷启动空状态与 4 篇示例两种状态
+□ 首页顶部单行；滚动内容穿过滤镜；胶囊/CTA 边缘像素无纯白线
+□ 筛选 4 态 + 搜索命中；详情 4 版式；更多/清空/标题编辑面板可读
+□ 新建：纯文字 / 单图 / 3 图；实时洞察与预览；发布
+□ 草稿保存、恢复；退出面板；编辑已发布并保存；放弃修改
+□ 删除 → 8s 内撤销恢复；换版式 4 连循环
+□ 导出 → 校验 ZIP → 清空 → 导入恢复 → 重启仍在；重复导入跳过
+□ 代理设为 127.0.0.1:9 仍能解析地名；恢复代理；简体地名
+□ 深色/浅色切换；release logcat 无 FATAL EXCEPTION
+```
+
+---
+
+*本报告依据实际执行记录整理；若需原始证据，见 `reference/build_final5.log`、`reference/notes_after_*.json`、`reference/screens/` 与 [`docs/screenshots/`](screenshots/)。*

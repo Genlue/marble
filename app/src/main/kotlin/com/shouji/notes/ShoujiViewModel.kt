@@ -1,0 +1,660 @@
+package com.shouji.notes
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.shouji.notes.core.Insight
+import com.shouji.notes.core.Note
+import com.shouji.notes.core.NoteImage
+import com.shouji.notes.core.NoteIntelligence
+import com.shouji.notes.core.NoteLayout
+import com.shouji.notes.data.BackupException
+import com.shouji.notes.data.BackupManager
+import com.shouji.notes.data.ExportSummary
+import com.shouji.notes.data.ImageProcessor
+import com.shouji.notes.data.LocationException
+import com.shouji.notes.data.LocationResolver
+import com.shouji.notes.data.NoteRepository
+import com.shouji.notes.data.SettingsStore
+import com.shouji.notes.data.ThemeMode
+import com.shouji.notes.ui.util.Formatters
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class HomeFilter(val label: String) {
+    ALL("全部"),
+    FAVORITES("收藏"),
+    PHOTO("有图"),
+    TEXT("文字"),
+}
+
+sealed interface ShoujiScreen {
+    data object Home : ShoujiScreen
+    data object Settings : ShoujiScreen
+    data object Search : ShoujiScreen
+    data object Composer : ShoujiScreen
+    data class Detail(val noteId: String) : ShoujiScreen
+}
+
+enum class ComposerStage { EDIT, PREVIEW }
+
+data class ComposerState(
+    val noteId: String? = null,
+    val createdAt: Long,
+    val text: String = "",
+    val images: List<NoteImage> = emptyList(),
+    val manualTitle: String? = null,
+    val layoutOverride: NoteLayout? = null,
+    val stage: ComposerStage = ComposerStage.EDIT,
+    val isEditingPublished: Boolean = false,
+    val isFavorite: Boolean = false,
+    val initialSignature: String = "",
+    val processingImages: Boolean = false,
+    val exitPrompt: Boolean = false,
+    val locationName: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val locating: Boolean = false,
+) {
+    val isDirty: Boolean get() = signature(text, images, locationName) != initialSignature
+    val hasContent: Boolean get() = text.isNotBlank() || images.isNotEmpty()
+
+    companion object {
+        fun signature(text: String, images: List<NoteImage>, locationName: String? = null): String =
+            text.trim() + "\u0001" + images.joinToString(",") { it.id } + "\u0001" + (locationName ?: "")
+    }
+}
+
+data class SnackbarMessage(
+    val id: Long,
+    val text: String,
+    val actionLabel: String? = null,
+    val action: String? = null,
+    val payload: String? = null,
+    val isError: Boolean = false,
+)
+
+enum class BusyKind { IMPORTING, EXPORTING }
+
+data class ShoujiUiState(
+    val ready: Boolean = false,
+    val notes: List<Note> = emptyList(),
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val filter: HomeFilter = HomeFilter.ALL,
+    val screen: ShoujiScreen = ShoujiScreen.Home,
+    val composer: ComposerState? = null,
+    val snackbar: SnackbarMessage? = null,
+    val busy: BusyKind? = null,
+) {
+    val published: List<Note> get() = notes.filter { !it.isDraft }
+    val drafts: List<Note> get() = notes.filter { it.isDraft }
+}
+
+class ShoujiViewModel(application: Application) : AndroidViewModel(application) {
+    private val processor = ImageProcessor(application)
+    private val repository = NoteRepository(application)
+    private val settings = SettingsStore(application)
+    private val backups = BackupManager(application, processor)
+    private val locations = LocationResolver(application)
+
+    private val _uiState = MutableStateFlow(ShoujiUiState())
+    val uiState: StateFlow<ShoujiUiState> = _uiState.asStateFlow()
+
+    private var pendingDeleted: Note? = null
+    private var snackbarCounter = 0L
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            val loaded = repository.load()
+            val mode = settings.themeMode()
+            val referenced = loaded.flatMap { it.images }.map { it.id }.toSet()
+            runCatching { processor.cleanupOrphans(referenced) }
+            _uiState.update { it.copy(ready = true, notes = loaded, themeMode = mode) }
+        }
+    }
+
+    fun insightFor(composer: ComposerState): Insight {
+        return NoteIntelligence.analyze(
+            body = composer.text,
+            images = composer.images,
+            hour = Formatters.hour(composer.createdAt),
+            nowMillis = composer.createdAt,
+        )
+    }
+
+    fun currentLayout(composer: ComposerState, insight: Insight = insightFor(composer)): NoteLayout =
+        composer.layoutOverride ?: insight.layout
+
+    fun displayTitle(composer: ComposerState, insight: Insight = insightFor(composer)): String =
+        composer.manualTitle?.takeIf { it.isNotBlank() } ?: insight.title
+
+    // ---- Navigation ----------------------------------------------------------
+
+    fun openComposer() {
+        pendingDeleted = null
+        val composer = ComposerState(
+            createdAt = System.currentTimeMillis(),
+            stage = ComposerStage.EDIT,
+            initialSignature = ComposerState.signature("", emptyList(), null),
+        )
+        _uiState.update { it.copy(screen = ShoujiScreen.Composer, composer = composer) }
+    }
+
+    fun openDraft(noteId: String) = openExisting(noteId, fromPublished = false)
+
+    fun editNote(noteId: String) = openExisting(noteId, fromPublished = true)
+
+    private fun openExisting(noteId: String, fromPublished: Boolean) {
+        val state = _uiState.value
+        val note = state.notes.firstOrNull { it.id == noteId }
+        if (note == null) {
+            showSnackbar("这篇手记已经不在了", error = true)
+            return
+        }
+        pendingDeleted = null
+        val composer = ComposerState(
+            noteId = note.id,
+            createdAt = note.createdAt,
+            text = note.body,
+            images = note.images,
+            manualTitle = note.title.takeIf { note.titleEdited },
+            layoutOverride = note.layout.takeIf { fromPublished || note.isDraft },
+            stage = ComposerStage.EDIT,
+            isEditingPublished = !note.isDraft,
+            isFavorite = note.isFavorite,
+            initialSignature = ComposerState.signature(note.body, note.images, note.locationName),
+            locationName = note.locationName,
+            latitude = note.latitude,
+            longitude = note.longitude,
+        )
+        _uiState.update { it.copy(screen = ShoujiScreen.Composer, composer = composer) }
+    }
+
+    fun openDetail(noteId: String) {
+        pendingDeleted = null
+        _uiState.update { it.copy(screen = ShoujiScreen.Detail(noteId)) }
+    }
+
+    fun openSettings() = _uiState.update { it.copy(screen = ShoujiScreen.Settings) }
+
+    fun openSearch() = _uiState.update { it.copy(screen = ShoujiScreen.Search) }
+
+    fun goHome() = _uiState.update { it.copy(screen = ShoujiScreen.Home) }
+
+    fun setFilter(filter: HomeFilter) = _uiState.update { it.copy(filter = filter) }
+
+    fun handleBack() {
+        val state = _uiState.value
+        when (val screen = state.screen) {
+            ShoujiScreen.Home -> Unit
+            ShoujiScreen.Settings, ShoujiScreen.Search -> _uiState.update { it.copy(screen = ShoujiScreen.Home) }
+            is ShoujiScreen.Detail -> _uiState.update { it.copy(screen = ShoujiScreen.Home) }
+            ShoujiScreen.Composer -> {
+                val composer = state.composer ?: run {
+                    _uiState.update { it.copy(screen = ShoujiScreen.Home) }
+                    return
+                }
+                if (composer.exitPrompt) {
+                    _uiState.update { it.copy(composer = composer.copy(exitPrompt = false)) }
+                } else if (composer.stage == ComposerStage.PREVIEW) {
+                    _uiState.update { it.copy(composer = composer.copy(stage = ComposerStage.EDIT)) }
+                } else if (composer.isDirty && composer.hasContent) {
+                    _uiState.update { it.copy(composer = composer.copy(exitPrompt = true)) }
+                } else {
+                    discardComposer()
+                }
+            }
+        }
+    }
+
+    fun dismissExitPrompt() = _uiState.update { state ->
+        state.copy(composer = state.composer?.copy(exitPrompt = false))
+    }
+
+    // ---- Composer ------------------------------------------------------------
+
+    fun updateComposerText(text: String) = updateComposer { composer ->
+        composer.copy(text = text.take(MAX_TEXT_LENGTH), exitPrompt = false)
+    }
+
+    fun addImages(uris: List<Uri>) {
+        val state = _uiState.value
+        val composer = state.composer ?: return
+        if (composer.processingImages) return
+        val remaining = (MAX_IMAGES - composer.images.size).coerceAtLeast(0)
+        if (remaining == 0) {
+            showSnackbar("一篇手记最多放 $MAX_IMAGES 张照片")
+            return
+        }
+        val selected = uris.take(remaining)
+        if (selected.isEmpty()) return
+        updateComposer { it.copy(processingImages = true, exitPrompt = false) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val imported = ArrayList<NoteImage>()
+            var failed = 0
+            for (uri in selected) {
+                try {
+                    imported.add(processor.importFromUri(uri))
+                } catch (_: Throwable) {
+                    failed++
+                }
+            }
+            var truncated = false
+            _uiState.update { current ->
+                val c = current.composer
+                if (c == null) {
+                    current
+                } else {
+                    val merged = (c.images + imported).take(MAX_IMAGES)
+                    truncated = c.images.size + imported.size > MAX_IMAGES
+                    current.copy(composer = c.copy(images = merged, processingImages = false))
+                }
+            }
+            when {
+                failed > 0 && imported.isNotEmpty() -> showSnackbar("已添加 ${imported.size} 张，另有 $failed 张未能读取", error = true)
+                failed > 0 -> showSnackbar("照片没能读取，请换一张试试", error = true)
+                uris.size > selected.size -> showSnackbar("最多放 $MAX_IMAGES 张照片，已保留前面的照片")
+                truncated -> showSnackbar("最多放 $MAX_IMAGES 张照片")
+            }
+        }
+    }
+
+    fun removeComposerImage(index: Int) = updateComposer { composer ->
+        if (index !in composer.images.indices) composer
+        else composer.copy(images = composer.images.filterIndexed { i, _ -> i != index }, exitPrompt = false)
+    }
+
+    fun enterPreview() {
+        val composer = _uiState.value.composer ?: return
+        if (!composer.hasContent) return
+        updateComposer { it.copy(stage = ComposerStage.PREVIEW, exitPrompt = false) }
+    }
+
+    fun editComposer() = updateComposer { it.copy(stage = ComposerStage.EDIT, exitPrompt = false) }
+
+    fun cycleLayout() = updateComposer { composer ->
+        val insight = insightFor(composer)
+        val variants = insight.variants
+        val current = composer.layoutOverride ?: insight.layout
+        val idx = variants.indexOf(current).let { if (it < 0) 0 else it }
+        val next = variants[(idx + 1) % variants.size]
+        composer.copy(layoutOverride = next)
+    }
+
+    fun setManualTitle(title: String?) = updateComposer { composer ->
+        val clean = title?.trim()?.take(MAX_TITLE_LENGTH)?.takeIf { it.isNotEmpty() }
+        composer.copy(manualTitle = clean, exitPrompt = false)
+    }
+
+    fun locateCurrent() {
+        val current = _uiState.value.composer ?: return
+        if (current.locating) return
+        val sessionNoteId = current.noteId
+        updateComposer { it.copy(locating = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val resolved = locations.locate()
+                var applied = false
+                _uiState.update { state ->
+                    val c = state.composer
+                    if (c != null && c.noteId == sessionNoteId) {
+                        applied = true
+                        state.copy(
+                            composer = c.copy(
+                                locationName = resolved.name,
+                                latitude = resolved.latitude,
+                                longitude = resolved.longitude,
+                                locating = false,
+                            ),
+                        )
+                    } else {
+                        state
+                    }
+                }
+                if (applied) showSnackbar("已定位到 ${resolved.name}")
+            } catch (e: LocationException) {
+                updateComposerLocating(sessionNoteId, false)
+                showSnackbar(e.message ?: "定位失败，请稍后再试", error = true)
+            } catch (_: Throwable) {
+                updateComposerLocating(sessionNoteId, false)
+                showSnackbar("定位失败，请稍后再试", error = true)
+            }
+        }
+    }
+
+    private fun updateComposerLocating(sessionNoteId: String?, locating: Boolean) {
+        _uiState.update { state ->
+            val c = state.composer
+            if (c != null && c.noteId == sessionNoteId) state.copy(composer = c.copy(locating = locating)) else state
+        }
+    }
+
+    fun clearComposerLocation() = updateComposer {
+        it.copy(locationName = null, latitude = null, longitude = null, exitPrompt = false)
+    }
+
+    private fun updateComposer(transform: (ComposerState) -> ComposerState) {
+        _uiState.update { state ->
+            val composer = state.composer ?: return@update state
+            state.copy(composer = transform(composer))
+        }
+    }
+
+    private fun buildNote(composer: ComposerState, draft: Boolean, now: Long): Note {
+        val insight = insightFor(composer)
+        val existing = composer.noteId?.let { id -> _uiState.value.notes.firstOrNull { it.id == id } }
+        return Note(
+            id = existing?.id ?: newId(),
+            createdAt = existing?.createdAt ?: composer.createdAt,
+            updatedAt = now,
+            title = displayTitle(composer, insight).take(MAX_TITLE_LENGTH).ifBlank { insight.title },
+            body = insight.body.take(MAX_TEXT_LENGTH),
+            images = composer.images,
+            moodKey = insight.moodKey,
+            moodLabel = insight.moodLabel,
+            tags = insight.tags,
+            layout = currentLayout(composer, insight),
+            accent = insight.accent,
+            isFavorite = existing?.isFavorite ?: composer.isFavorite,
+            isDraft = draft,
+            titleEdited = !composer.manualTitle.isNullOrBlank(),
+            locationName = composer.locationName?.trim()?.take(40)?.takeIf { it.isNotEmpty() },
+            latitude = composer.latitude,
+            longitude = composer.longitude,
+        )
+    }
+
+    fun previewNote(composer: ComposerState): Note = buildNote(composer, draft = false, now = composer.createdAt)
+
+    fun saveDraft() {
+        val composer = _uiState.value.composer ?: return
+        if (!composer.hasContent) return
+        val draft = buildNote(composer, draft = true, now = System.currentTimeMillis())
+        persistUpsert(draft) {
+            _uiState.update { s ->
+                s.copy(screen = ShoujiScreen.Home, composer = null)
+            }
+            showSnackbar("已存入草稿，想继续时再打开")
+        }
+    }
+
+    fun publish() {
+        val composer = _uiState.value.composer ?: return
+        if (!composer.hasContent) return
+        val wasDraft = composer.noteId?.let { id -> _uiState.value.notes.firstOrNull { it.id == id }?.isDraft } == true
+        val note = buildNote(composer, draft = false, now = System.currentTimeMillis())
+        persistUpsert(note) {
+            _uiState.update { s -> s.copy(screen = ShoujiScreen.Detail(note.id), composer = null) }
+            showSnackbar(if (wasDraft) "草稿已收进手记" else if (composer.isEditingPublished) "手记已更新" else "已收进手记")
+        }
+    }
+
+    fun discardComposer() {
+        _uiState.update { it.copy(screen = ShoujiScreen.Home, composer = null) }
+    }
+
+    private fun persistUpsert(note: Note, onSuccess: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            pendingDeleted = null
+            val before = _uiState.value.notes
+            val displayTime = if (note.isDraft) note.updatedAt else note.createdAt
+            val updated = (before.filterNot { it.id == note.id } + note).sortedWith(
+                compareByDescending<Note> { it.isDraft == false }.thenByDescending { displayTime }.thenByDescending { it.updatedAt },
+            )
+            try {
+                repository.save(updated)
+                val referenced = updated.flatMap { it.images }.map { it.id }.toSet()
+                runCatching { processor.cleanupOrphans(referenced) }
+                _uiState.update { it.copy(notes = updated) }
+                onSuccess()
+            } catch (_: Throwable) {
+                showSnackbar("保存失败，请再试一次", error = true)
+            }
+        }
+    }
+
+    // ---- Notes ---------------------------------------------------------------
+
+    fun toggleFavorite(noteId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val before = _uiState.value.notes
+            val updated = before.map { if (it.id == noteId) it.copy(isFavorite = !it.isFavorite) else it }
+            try {
+                repository.save(updated)
+                _uiState.update { it.copy(notes = updated) }
+            } catch (_: Throwable) {
+                showSnackbar("操作失败，请再试一次", error = true)
+            }
+        }
+    }
+
+    fun deleteNote(noteId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val before = _uiState.value.notes
+            val target = before.firstOrNull { it.id == noteId } ?: return@launch
+            val updated = before.filterNot { it.id == noteId }
+            try {
+                repository.save(updated)
+                pendingDeleted = target
+                _uiState.update { state ->
+                    state.copy(
+                        notes = updated,
+                        screen = if (state.screen is ShoujiScreen.Detail && state.screen.noteId == noteId) ShoujiScreen.Home else state.screen,
+                    )
+                }
+                showSnackbar("已删除这篇手记", actionLabel = "撤销", action = ACTION_UNDO_DELETE, payload = noteId)
+            } catch (_: Throwable) {
+                showSnackbar("删除失败，请再试一次", error = true)
+            }
+        }
+    }
+
+    fun undoDelete(noteId: String) {
+        val deleted = pendingDeleted
+        if (deleted == null || deleted.id != noteId) return
+        pendingDeleted = null
+        persistUpsert(deleted) { showSnackbar("已恢复手记") }
+    }
+
+    fun cycleNoteLayout(noteId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val before = _uiState.value.notes
+            val note = before.firstOrNull { it.id == noteId } ?: return@launch
+            val insight = NoteIntelligence.analyze(
+                body = note.body,
+                images = note.images,
+                hour = Formatters.hour(note.createdAt),
+                nowMillis = note.createdAt,
+            )
+            val idx = insight.variants.indexOf(note.layout).let { if (it < 0) 0 else it }
+            val next = insight.variants[(idx + 1) % insight.variants.size]
+            val updated = before.map { if (it.id == noteId) it.copy(layout = next, updatedAt = System.currentTimeMillis()) else it }
+            try {
+                repository.save(updated)
+                _uiState.update { it.copy(notes = updated) }
+                showSnackbar("换成了「${NoteIntelligence.layoutTitle(next)}」版式")
+            } catch (_: Throwable) {
+                showSnackbar("操作失败，请再试一次", error = true)
+            }
+        }
+    }
+
+    fun updateNoteTitle(noteId: String, title: String) {
+        val clean = title.trim().take(MAX_TITLE_LENGTH)
+        if (clean.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val before = _uiState.value.notes
+            val updated = before.map {
+                if (it.id == noteId) it.copy(title = clean, titleEdited = true, updatedAt = System.currentTimeMillis()) else it
+            }
+            try {
+                repository.save(updated)
+                _uiState.update { it.copy(notes = updated) }
+                showSnackbar("标题已更新")
+            } catch (_: Throwable) {
+                showSnackbar("保存失败，请再试一次", error = true)
+            }
+        }
+    }
+
+    fun useAutoTitle(noteId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val before = _uiState.value.notes
+            val note = before.firstOrNull { it.id == noteId } ?: return@launch
+            val suggested = NoteIntelligence.analyze(
+                body = note.body,
+                images = note.images,
+                hour = Formatters.hour(note.createdAt),
+                nowMillis = note.createdAt,
+            ).title
+            val updated = before.map {
+                if (it.id == noteId) it.copy(title = suggested, titleEdited = false, updatedAt = System.currentTimeMillis()) else it
+            }
+            try {
+                repository.save(updated)
+                _uiState.update { it.copy(notes = updated) }
+                showSnackbar("已用回手记提炼的标题")
+            } catch (_: Throwable) {
+                showSnackbar("保存失败，请再试一次", error = true)
+            }
+        }
+    }
+
+    // ---- Settings & backup ---------------------------------------------------
+
+    fun setThemeMode(mode: ThemeMode) {
+        settings.setThemeMode(mode)
+        _uiState.update { it.copy(themeMode = mode) }
+    }
+
+    fun exportBackup(uri: Uri) {
+        if (_uiState.value.busy != null) return
+        val notes = _uiState.value.notes
+        if (notes.isEmpty()) {
+            showSnackbar("还没有可以导出的手记")
+            return
+        }
+        _uiState.update { it.copy(busy = BusyKind.EXPORTING) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val summary = backups.exportToUri(uri, notes)
+                _uiState.update { it.copy(busy = null) }
+                showSnackbar("已导出 ${summary.notes} 篇手记 · ${formatBytes(summary.bytes)}")
+            } catch (e: BackupException) {
+                _uiState.update { it.copy(busy = null) }
+                showSnackbar(e.message ?: "导出失败，请换一个位置试试", error = true)
+            } catch (_: Throwable) {
+                _uiState.update { it.copy(busy = null) }
+                showSnackbar("导出失败，请换一个位置试试", error = true)
+            }
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        if (_uiState.value.busy != null) return
+        _uiState.update { it.copy(busy = BusyKind.IMPORTING) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = _uiState.value.notes
+            try {
+                val result = backups.importFromUri(uri, existing)
+                if (result.summary.added > 0) {
+                    repository.save(result.notes)
+                    val referenced = result.notes.flatMap { it.images }.map { it.id }.toSet()
+                    runCatching { processor.cleanupOrphans(referenced) }
+                    _uiState.update { it.copy(notes = result.notes) }
+                }
+                _uiState.update { it.copy(busy = null) }
+                val s = result.summary
+                val text = buildString {
+                    if (s.added > 0) append("已导入 ${s.added} 篇手记") else append("没有新的手记可导入")
+                    if (s.skipped > 0) append("，跳过 ${s.skipped} 篇重复手记")
+                }
+                showSnackbar(text)
+            } catch (e: BackupException) {
+                val referenced = existing.flatMap { it.images }.map { it.id }.toSet()
+                runCatching { processor.cleanupOrphans(referenced) }
+                _uiState.update { it.copy(busy = null) }
+                showSnackbar(e.message ?: "导入失败，未修改现有手记", error = true)
+            } catch (_: Throwable) {
+                val referenced = existing.flatMap { it.images }.map { it.id }.toSet()
+                runCatching { processor.cleanupOrphans(referenced) }
+                _uiState.update { it.copy(busy = null) }
+                showSnackbar("导入失败，未修改现有手记", error = true)
+            }
+        }
+    }
+
+    fun clearAllData() {
+        if (_uiState.value.busy != null) return
+        _uiState.update { it.copy(busy = BusyKind.IMPORTING) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                repository.save(emptyList())
+                pendingDeleted = null
+                processor.cleanupOrphans(emptySet())
+                _uiState.update { it.copy(notes = emptyList(), busy = null, screen = ShoujiScreen.Home, filter = HomeFilter.ALL) }
+                showSnackbar("已清空本机的手记与照片")
+            } catch (_: Throwable) {
+                _uiState.update { it.copy(busy = null) }
+                showSnackbar("清空失败，请再试一次", error = true)
+            }
+        }
+    }
+
+    fun noteById(id: String): Note? = _uiState.value.notes.firstOrNull { it.id == id }
+
+    // ---- Snackbar ------------------------------------------------------------
+
+    fun showSnackbar(
+        text: String,
+        error: Boolean = false,
+        actionLabel: String? = null,
+        action: String? = null,
+        payload: String? = null,
+    ) {
+        snackbarCounter++
+        val message = SnackbarMessage(
+            id = snackbarCounter,
+            text = text,
+            actionLabel = actionLabel,
+            action = action,
+            payload = payload,
+            isError = error,
+        )
+        _uiState.update { it.copy(snackbar = message) }
+    }
+
+    fun dismissSnackbar(id: Long) {
+        _uiState.update { state ->
+            if (state.snackbar?.id == id) state.copy(snackbar = null) else state
+        }
+    }
+
+    fun onSnackbarAction(message: SnackbarMessage) {
+        when (message.action) {
+            ACTION_UNDO_DELETE -> message.payload?.let { undoDelete(it) }
+        }
+        dismissSnackbar(message.id)
+    }
+
+    private fun newId(): String = UUID.randomUUID().toString().replace("-", "")
+
+    private fun formatBytes(bytes: Long): String = when {
+        bytes >= 1024 * 1024 -> "%.1f MB".format(bytes / 1024.0 / 1024.0)
+        bytes >= 1024 -> "${bytes / 1024} KB"
+        else -> "$bytes B"
+    }
+
+    companion object {
+        const val MAX_IMAGES = 9
+        const val MAX_TEXT_LENGTH = 5000
+        const val MAX_TITLE_LENGTH = 32
+        const val ACTION_UNDO_DELETE = "undo_delete"
+    }
+}

@@ -1,0 +1,25 @@
+手记 (Shouji) — 纯本地端侧智能手记 App
+Copyright 2026 手记项目
+
+This product includes software developed by third parties under the Apache License, Version 2.0:
+
+  * Genlue/GlassUI (https://github.com/Genlue/GlassUI)
+    Android Liquid Glass overlay, including the LiquidTopBlur pyramid-blur reference
+    and the local Android Maven artifacts under glassui-maven/.
+  * compose-miuix-ui/miuix (https://github.com/compose-miuix-ui/miuix)
+    Upstream of the GlassUI android-overlay (miuix-glass, miuix-blur, miuix-material,
+    miuix-ui). The SNAPSHOT artifacts in glassui-maven/ are modified/repackaged
+    local builds of that fork; see THIRD_PARTY_NOTICES.md.
+  * AndroidX / Jetpack Compose / JetBrains Compose Multiplatform
+    (https://github.com/androidx/androidx, https://github.com/JetBrains/compose-multiplatform)
+  * Kotlin, kotlinx.coroutines, kotlinx.serialization
+    (https://github.com/JetBrains/kotlin, https://github.com/Kotlin/kotlinx.coroutines,
+     https://github.com/Kotlin/kotlinx.serialization)
+
+Optional reverse geocoding uses BigDataCloud's public client API
+(https://www.bigdatacloud.com/free-api/free-reverse-geocode-to-city-api).
+Demo photos are from Unsplash (https://unsplash.com/license) and are not bundled in the APK.
+ADBKeyboard is a test-only tool and is not part of the application.
+
+Full notices: THIRD_PARTY_NOTICES.md
+License text: LICENSE (Apache License 2.0)

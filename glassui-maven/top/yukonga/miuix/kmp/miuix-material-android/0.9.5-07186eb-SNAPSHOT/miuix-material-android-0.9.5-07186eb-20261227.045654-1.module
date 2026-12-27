@@ -1,0 +1,122 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "top.yukonga.miuix.kmp",
+    "module": "miuix-material-android",
+    "version": "0.9.5-07186eb-SNAPSHOT",
+    "attributes": {
+      "org.gradle.status": "integration"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.4"
+    }
+  },
+  "variants": [
+    {
+      "name": "androidApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.androidx.lifecycle",
+          "module": "lifecycle-runtime",
+          "version": {
+            "requires": "2.11.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "miuix-material.aar",
+          "url": "miuix-material-android-0.9.5-07186eb-SNAPSHOT.aar",
+          "size": 185481,
+          "sha512": "38e274ef3808e5fda0deecc8b393450d42972c1188c57448d3f6e9c00c8d97946e538486e6c046aa764964af77290280ce7613b2da1ce05a46f5e1d9eef99dc6",
+          "sha256": "28b2d7cb6774287d67cd76fac6098049e4d5dd884a23f0c22580fcc0aa920d2e",
+          "sha1": "9c15214155b8ea48a56a00f849d149dcbe626671",
+          "md5": "378e3ec84de8469ebd6b3ea82f26d210"
+        }
+      ]
+    },
+    {
+      "name": "androidRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.androidx.lifecycle",
+          "module": "lifecycle-runtime",
+          "version": {
+            "requires": "2.11.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.foundation",
+          "module": "foundation",
+          "version": {
+            "requires": "1.13.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "miuix-material.aar",
+          "url": "miuix-material-android-0.9.5-07186eb-SNAPSHOT.aar",
+          "size": 185481,
+          "sha512": "38e274ef3808e5fda0deecc8b393450d42972c1188c57448d3f6e9c00c8d97946e538486e6c046aa764964af77290280ce7613b2da1ce05a46f5e1d9eef99dc6",
+          "sha256": "28b2d7cb6774287d67cd76fac6098049e4d5dd884a23f0c22580fcc0aa920d2e",
+          "sha1": "9c15214155b8ea48a56a00f849d149dcbe626671",
+          "md5": "378e3ec84de8469ebd6b3ea82f26d210"
+        }
+      ]
+    },
+    {
+      "name": "androidSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "files": [
+        {
+          "name": "miuix-material-android-0.9.5-07186eb-SNAPSHOT-sources.jar",
+          "url": "miuix-material-android-0.9.5-07186eb-SNAPSHOT-sources.jar",
+          "size": 53961,
+          "sha512": "a02f0fdf85e41e26eb9e2674dce307d7f47a0ae82f76013337226517561b816ffda89ca6e93e2c6089e17123abf2d9d1844e443dc8f378473ef41c0012b43d66",
+          "sha256": "d3f2de434f3ec911c2781224623c3997ecab55f7ec99dbaba68e11d7f17d04a5",
+          "sha1": "4d486badcebad80539533037da30db62591a9849",
+          "md5": "a2c03d50131025932ac08cc1bc366f10"
+        }
+      ]
+    }
+  ]
+}

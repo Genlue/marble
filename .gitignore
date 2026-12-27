@@ -1,0 +1,18 @@
+.gradle/
+.kotlin/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+*.jks
+*.keystore
+
+# 本地验收产物与开发过程材料（由 dist/、docs/ 单独交付）
+dist/
+reference/
+
+# 测试用输入法，仅用于模拟器自动化
+tools/ADBKeyboard.apk
+tools/__pycache__/

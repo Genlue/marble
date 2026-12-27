@@ -1,0 +1,225 @@
+# 手记 · 把日子，记成故事。
+
+> 一款纯本地、端侧智能、以 [GlassUI](https://github.com/Genlue/GlassUI) 安卓端液态玻璃为视觉核心的手记 App。  
+> 照片 + 随手写几句，手记替你拟题、读懂情绪、取色并选好版式。
+
+<p>
+  <img src="docs/screenshots/01_home.png" width="30%" alt="首页">
+  <img src="docs/screenshots/12_detail_journal.png" width="30%" alt="手账拼贴">
+  <img src="docs/screenshots/14_detail_more_sheet_glass.png" width="30%" alt="液态玻璃底部面板">
+</p>
+
+| 项目 | 值 |
+| --- | --- |
+| 应用名 / 包名 | 手记 / `com.shouji.notes`（debug 为 `com.shouji.notes.debug`） |
+| 版本 | v1.0.0（versionCode 1） |
+| 编译 / 目标 SDK | Android 17：compileSdk **37.2**，targetSdk **37** |
+| 最低系统 | Android 13（API 33，GlassUI 模糊管线要求的底线） |
+| 实测环境 | MuMu 模拟器，**Android 15 / API 35**，1080 × 1920，浅色与深色主题 |
+| 安装包 | [`dist/手记-v1.0.0.apk`](dist/手记-v1.0.0.apk)（release，2.7 MB，R8 + 资源压缩） |
+| 调试包 | [`dist/手记-v1.0.0-debug.apk`](dist/手记-v1.0.0-debug.apk)（42 MB，可与正式包共存） |
+| 校验值 | [`dist/SHA256SUMS.txt`](dist/SHA256SUMS.txt) |
+| 示例备份 | [`samples/shouji-demo-backup.zip`](samples/shouji-demo-backup.zip)（4 篇 · 4 种版式 · 5 张照片） |
+
+> **关于 Android 版本**：应用使用 Android 17 的 SDK（API 37.2）编译、targetSdk 37，并按 Android 17 的边到边显示与备份规则适配；但当前 MuMu 模拟器只有 Android 15（API 35）镜像，所以运行层面的全部手工验证是在 API 35 上完成的，没有在 API 37 真机/镜像上实际跑过。详见 [测试报告](docs/TEST_REPORT.md)。
+
+---
+
+## 立即体验
+
+1. 安装正式包：`adb install -r dist/手记-v1.0.0.apk`。
+2. 首次启动是空状态，可以直接点 **写手记**。
+3. 想先看排好版的示例：把 `samples/shouji-demo-backup.zip` 放进手机的 `Download` 文件夹，打开 **设置与数据 → 导入手记备份** 选中它。示例包含 4 篇手记，正好覆盖四种版式：
+   - **杂志感**：[`13_detail_magazine.png`](docs/screenshots/13_detail_magazine.png) · 晚霞
+   - **明信片**：[`11_detail_postcard.png`](docs/screenshots/11_detail_postcard.png) · 山雾
+   - **手账拼贴**：[`12_detail_journal.png`](docs/screenshots/12_detail_journal.png) · 拿铁与花（3 张照片）
+   - **留白札记**：[`10_detail_quote.png`](docs/screenshots/10_detail_quote.png) · 纯文字
+4. 在编辑页点 **获取定位**，授予「仅在使用该应用时允许」，就会显示当前地名（如 `大连市 · 长海县`）；编辑页顶部也能随时「更新」或「清除」。
+
+> 安装包使用 Android 调试证书签名，适合本地安装与验收；若要上架应用商店，请换成你自己的发布签名。应用已关闭系统云备份，数据只在设备里或你主动导出的 `.shouji.zip` 里。
+
+---
+
+## 功能
+
+### 随手记，剩下的交给端侧智能
+- **照片**：最多 9 张，系统照片选择器多选；自动旋转校正、缩小到最长边 2048 px、生成 320 px 缩略图。原图不修改。
+- **文字**：最多 5000 字，保留段落；不写也能只发照片，只写也能成篇。
+- **实时「手记会这样读」**：边写边在本地给出标题、情绪、标签、配色和版式建议，不联网、无云端模型。
+- **四种精排版式**：杂志感（大图与留白）、明信片（满幅裁切 + 叠片）、手账拼贴（胶带拍立得）、留白札记（文字主角）。可一键轮换。
+- **订正而不夺权**：自动标题不满意可自己改，也能一键换回智能标题；已发布的手记可以再换版式、编辑或转草稿。
+- **草稿**：写一半可「存草稿」；首页出现「有一篇草稿还没写完」；返回时若有未保存内容会询问存草稿 / 继续写 / 不保存。
+
+### 找得到
+- 全文搜索（标题、正文、标签、地名），高亮关键词片段；空结果会给出温和提示。
+- 四种筛选：全部 / 收藏 / 有图 / 文字，放在底部液态玻璃面板里；筛选状态清楚显示在顶部胶囊。
+- 收藏一键点亮；删除进入 8 秒宽限 Snackbar，点「撤销」原样找回（含照片与排版）。
+
+### 液态玻璃，而不是半透明白卡片
+- 悬浮胶囊、圆形图标按钮、主按钮、输入搜索条全部由 **GlassUI 的 `glassEffect`** 绘制：真实 backdrop 采样、GPU 模糊、1.5× 鲜活度、SDF 边缘折射、按压缩放。
+- 底部菜单、筛选、标题编辑、删除确认、清空确认等面板使用 **GlassUI 的 `glassPanel`**：`GlassMaterial(blur = 11dp, SrcOver 纸色层)` + `GlassShape(smoothing = 0.7)`，采样背后页面，而不是叠一层假透明 PNG。
+- 首页、编辑、预览、详情、搜索、设置顶部有 **五级高斯金字塔纱幕**（32 / 18 / 8 / 2 / 0 dp 的 Blur + `BlendMode.Plus` 叠加，再压一层淡纸色 scrim）。这是从 GlassUI 的 `LiquidTopBlur` 移植的同一套思路，滚动时能看见内容在胶囊背后被渐次模糊、提亮。
+- 阴影是自绘的 8 dp 轻柔环境影，不放进会被裁切的玻璃 layer 里；浅色与深色都保持克制，没有矩形截断。
+- 细节见 [设计说明](docs/DESIGN.md#液态玻璃实现)。
+
+### 此刻在哪里（可选）
+- 只在用户点「获取定位」时请求运行时权限（粗略/精确位置二选一均可），不申请后台定位。
+- 用 Android `LocationManager` 取网络/GPS 新定位，失败回退最近 24 小时的缓存；再交给 BigDataCloud 反向地名服务（`localityLanguage=zh-Hans`）。
+- **该 HTTPS 请求明确使用 `Proxy.NO_PROXY`，忽略系统/Wi‑Fi 代理。** 已把模拟器全局代理设成不可用的 `127.0.0.1:9` 后实测，仍能解析出 `大连市 · 长海县`。
+- 地名服务不可达、超时或没有网络时，回退为可读坐标（`北纬 39.2373° · 东经 123.1500°`），定位仍会写入手记。
+- 定位会跟手记一起保存在 `locationName / latitude / longitude`，首页、详情、搜索都能看到；已保存手记不会再次触发联网。
+- 隐私边界：**内容与照片永不上传**；只有用户主动点定位时，经纬度才会直连发给地名解析服务。系统云备份与换机迁移已显式关闭（`allowBackup=false` + `dataExtractionRules` 全部 exclude）。
+
+### 把数据握在自己手里
+- 本地原子写入：`filesDir/notes.json`（写临时文件、同步、重命名），照片与缩略图在 `filesDir/images/`。
+- 导出：系统文件选择器（SAF）保存为 `.shouji.zip`，内含 `backup.json` + `images/<id>.jpg`；实测 4 篇、5 张照片约 672 KB。**不需要存储权限。**
+- 导入：合并而非覆盖；校验格式、路径、条目数、解压体积与每张图片解码，先落盘再提交；重复 id 跳过，全部成功才替换状态；任何失败不改动现有手记。重复导入提示「跳过 N 篇重复手记」。
+- 清空：二次确认面板说明将删除的数量；清空后照片目录也一并清空。
+- 备份上限：归档 200 MB、解压 360 MB、单图 32 MB、最多 4000 条目 / 9 图每篇 / 2000 篇。
+
+### 其他
+- 深色 / 浅色 / 跟随系统，选择持久化；深色不是简单反色，而是暖墨纸底 + 暗色液态玻璃。
+- 全屏大图查看：双指缩放、拖动、双击复位、左右切换、计数；加载时不再漏出占位渐变。
+- 动态取色贯穿四套版式；填充按钮与标签会按 WCAG AA 自动压深同色系（保持色相，不改变玻璃光学）。
+- 中文界面、系统 `return / 返回`、`Soft keyboard` 适配、边到边。
+
+---
+
+## 截图
+
+全部截图来自最终 release 构建（除特别说明），1080 × 1920，拍摄于 MuMu Android 15 模拟器。更多见 [`docs/screenshots/`](docs/screenshots/)。
+
+| | |
+| --- | --- |
+| ![首页](docs/screenshots/01_home.png) 首页：单行顶部玻璃胶囊 | ![滚动时的金字塔模糊](docs/screenshots/02_home_scrolled_pyramid_blur.png) 滚动：内容在顶部纱幕与胶囊背后 | 
+| ![筛选玻璃面板](docs/screenshots/04_filter_sheet_glass.png) 筛选面板：GlassUI `glassPanel` | ![更多操作玻璃面板](docs/screenshots/14_detail_more_sheet_glass.png) 更多操作：可读的液态玻璃底部面板 |
+| ![编辑实时分析](docs/screenshots/23_editor_live_insight.png) 边写边看：端侧实时分析 | ![编辑页定位](docs/screenshots/22_composer_location_glass.png) 编辑页：此刻定位 |
+| ![定位权限](docs/screenshots/21_location_permission.png) 仅在点击时请求权限 | ![清空确认](docs/screenshots/20_confirm_sheet_glass.png) 删除确认：同一套玻璃底板 |
+| ![深色首页](docs/screenshots/19_home_dark.png) 深色首页 | ![深色设置](docs/screenshots/18_settings_dark.png) 深色设置 |
+| ![搜索](docs/screenshots/15_search_results.png) 搜索：结果与地名 | ![全屏大图](docs/screenshots/26_image_viewer.png) 全屏大图查看 |
+
+![编辑页生成预览](docs/screenshots/24_preview_quote.png)
+
+---
+
+## 技术栈与结构
+
+- **语言 / UI**：Kotlin 2.5.0，Jetpack Compose（Compose Multiplatform UI 1.13.0 + AndroidX Material3 1.5.0），单 Activity，自绘图标，无 XML 布局。
+- **构建**：Gradle 9.9.4，Android Gradle Plugin 9.5.3，JDK 21，build-tools 37.0.0。
+- **状态**：`ShoujiViewModel` + 不可变 `UiState`，Compose Navigation 状态机（Home / Composer / Preview / Detail / Search / Settings），`StateFlow` 驱动。
+- **持久化**：kotlinx.serialization JSON + 原子文件写；偏好设置用 SharedPreferences；无数据库、无账号、无分析 SDK、无广告 SDK。
+- **液态玻璃**：[`glassui-maven/`](glassui-maven/) 是自包含的本地 Maven 仓，包含 `miuix-glass`、`miuix-blur`、`miuix-material`、`miuix-ui` 的 `0.9.5-07186eb-SNAPSHOT` Android 工件（由 Genlue/GlassUI 的 `android-overlay` 发布而来，详见 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md)）。
+- **测试**：`kotlin.test` + JUnit4，13 个纯 JVM 单测覆盖标题/情绪/标签/取色/版式/文本归整；手工测试记录 60+ 项见 [测试报告](docs/TEST_REPORT.md)。
+
+```
+app/src/main/kotlin/com/shouji/notes/
+├─ MainActivity.kt / ShoujiApp.kt        # 入口、主题宿主与页面切换
+├─ ShoujiViewModel.kt                    # 所有状态与意图：编辑、草稿、发布、撤销、备份、定位
+├─ core/Models.kt                        # Note / NoteImage / Insight / 布局与色板
+├─ core/NoteIntelligence.kt              # 端侧「智能」：标题、情绪、标签、取色、版式
+├─ data/NoteRepository.kt                # 原子 JSON 存储 + 主题偏好
+├─ data/ImageProcessor.kt                # 解码/旋转/缩放/JPEG、缩略图、亮度/饱和度/色温/焦点/调色板
+├─ data/BackupManager.kt                 # .shouji.zip 导出与校验型合并导入
+├─ data/LocationResolver.kt              # 定位 + 直连 BigDataCloud 反向地名 + 坐标回退
+├─ ui/theme/                             # 暖纸色/深色语义色、字体、WCAG 对比辅助
+├─ ui/components/
+│  ├─ GlassComponents.kt                 # GlassUI glassEffect 封装：胶囊、圆钮、玻璃底、对比色
+│  ├─ PyramidTopVeil.kt                  # 五级高斯金字塔顶部纱幕 + 纸色 scrim
+│  ├─ Overlays.kt                        # GlassSheet(glassPanel 背景层)、Snackbar、确认/标题面板、大图查看
+│  ├─ NoteArtwork.kt                     # 四种版式的精排渲染 + 定位行
+│  ├─ SmartImage.kt / AmbientBackground.kt / ShoujiIcons.kt
+└─ ui/screens/                           # Home / Composer / Detail / Search / Settings
+app/src/test/kotlin/…/NoteIntelligenceTest.kt   # 13 个端侧智能单测
+tools/                                   # make_icons.py、ui.py 等开发/测试脚本（不进 APK）
+design/                                  # 用户提供的源图标、各形态图标与预览
+samples/                                 # 示例照片、示例备份、真实导出备份
+docs/                                    # 设计说明、测试报告、最终截图
+dist/                                    # 最终 APK 与校验和
+glassui-maven/                           # 自包含 GlassUI Android 依赖仓（离线构建用）
+reference/                               # 开发过程材料：GlassUI 参考源码、过程截图、构建日志（非交付必需）
+```
+
+### 端侧智能怎么工作
+`NoteIntelligence.analyze()` 是一个确定性的、可解释的中文写作 + 图像特征启发式引擎：
+1. **归一化**：去多余空行，识别显式 `#标签`，保留原文不改写。
+2. **情绪**：按线索词加权（如「什么也不做 / 发呆 / 刚刚好」→ 松弛，「晚霞 / 风也软软 / 没那么糟」→ 治愈），并受照片亮度/冷暖/饱和度影响；没有明显线索时用当天时段与色彩给一个温和的默认值。
+3. **标题**：从正文抽取主体词、动作词与时间/场景词，构造候选并评分（如 `sunset → 下班路上的粉橘色晚霞`，`cozy → 什么也不做的午后`）；图片多于文字时从画面意象拟题；文字很少时有安全的话题标题；旧手记只要今天，不会多出「今天」。
+4. **标签**：最多 3 个，显式 #标签 优先，再从主体词与图片意象补足。
+5. **配色**：从照片的主色/氛围光 + 情绪基色落到 10 个纸感强调色之一（晚霞橘、蜂蜜金、陶土棕、玫瑰茶、鼠尾草、松石青、海盐蓝、暮山蓝、鸢尾紫、墨石灰）；没照片时用情绪色。
+6. **版式**：照片数量、纵向/横向、明暗与冷暖、文字长度、情绪共同决定推荐——多张暖调高饱和照片 → 手账拼贴；横图、文字多、情绪安静 / 晚霞 → 杂志感；竖图或单张氛围照 + 中短文字 → 明信片；纯文字或文字为主 → 留白札记。用户随时可以轮换并保存。
+
+所有计算在进程内完成，无模型文件下载、无网络调用、无内容上传；换一台设备、同一输入得到同样结果。
+
+### 数据与备份格式
+- 运行数据：`filesDir/notes.json`；照片 `filesDir/images/{id}.jpg`，缩略图 `{id}_thumb.jpg`。
+- 导出：`backup.json` + `images/{id}.jpg`（ZIP，UTF-8）。
+  ```json
+  {
+    "format": "shouji-backup", "version": 1, "exportedAt": 1798348800000, "appVersion": "1.0.0",
+    "notes": [{
+      "id": "…", "createdAt": 1798348800000, "updatedAt": 1798348800000,
+      "title": "清晨的山雾", "body": "…", "layout": "POSTCARD",
+      "moodKey": "calm", "moodLabel": "宁静", "tags": ["山雾", "清晨"], "accent": 4283726740,
+      "isFavorite": false, "isDraft": false, "titleEdited": false,
+      "locationName": "大连市 · 长海县", "latitude": 39.237256, "longitude": 123.150032,
+      "images": [{ "id": "demo_road" }]
+    }]
+  }
+  ```
+  导入时图片元数据会重新在本机分析生成，因此示例备份只需提供图片文件与 id；手记 id、标题、排版与位置会保留。
+
+---
+
+## 从源码构建
+
+环境：**JDK 21**、Android SDK Platform **API 37.2**（Android 17）、Build‑Tools **37.0.0**、Gradle 通过仓库自带 wrapper 获取（9.9.4）。首次构建需要能访问 Google Maven / Maven Central 拉取 AndroidX、Compose、Kotlin 依赖；GlassUI 依赖已随仓库放在 `glassui-maven/`，不需要单独发布或联网拉取。
+
+```bash
+# 1. 让 Gradle 找到 Android SDK（按你的实际路径修改；不要提交 local.properties）
+#    Windows 例：sdk.dir=C\:\\Users\\you\\AppData\\Local\\Android\\Sdk
+
+# 2. 指定 JDK 21
+export JAVA_HOME=/path/to/jdk-21
+
+# 3. 单元测试 + 调试包 + 正式包
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain
+
+# Windows PowerShell 等价写法
+$env:JAVA_HOME = "C:\path\to\jdk-21"
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain
+```
+
+- 产物：`app/build/outputs/apk/debug/app-debug.apk`、`app/build/outputs/apk/release/app-release.apk`。
+- 若在带中文的工程路径下 `./gradlew` 启动失败（本机 MSYS Bash 遇到的 wrapper 路径问题），可以直接用 JDK 运行 wrapper：
+  ```bash
+  "$JAVA_HOME/bin/java.exe" -cp gradle/wrapper/gradle-wrapper.jar \
+      org.gradle.wrapper.GradleWrapperMain :app:assembleRelease --console=plain
+  ```
+  `gradle.properties` 中的 `android.overridePathCheck=true` 就是为此类路径准备的；正常路径下保留也无害。
+- release 目前用 Android 调试证书签名，便于直接安装验收；上架请修改 `app/build.gradle.kts` 的 `signingConfigs`。
+- `local.properties` 是本机路径，不随源码包分发；请按上面的方式新建。
+
+---
+
+## 验证摘要
+
+- **单测**：`NoteIntelligenceTest` 13 / 13 通过（0 失败、0 跳过）。
+- **构建**：debug、release（R8 + 资源压缩，2.7 MB）均成功；release 包在模拟器上冷启动并完成首页、导入、定位、编辑、预览、导出等验证。
+- **定位**：权限弹窗 → 允许 → 得到 `大连市 · 长海县`（最终版 `localityLanguage=zh-Hans`）；系统代理设为 `127.0.0.1:9` 后仍成功，证明 `Proxy.NO_PROXY` 生效。
+- **备份**：导出 4 篇/5 图 → 归档 672 KB，解包含 4 篇完整手记；重复导入跳过 4 篇；清空（notes.json 为空、images 目录清空）后从备份恢复，冷启动后仍在。
+- **玻璃**：底部面板文字在最终版中恢复为全对比度；关闭了 GlassUI 在 MuMu 上会产生纯白锯齿边的加色 bloom stroke，改用干净的抗锯齿细边；所有截图见上。
+- **图标**：按反馈把自适应图标内容缩小（半径 39dp → 34.5dp）并向右下移 2.2dp；圆角主图标的裁切也同步缩小约 8% 并向右下偏；单色主题图标重画为清晰的记事本 + 笔线形。
+
+未实测或仍有边界的部分请直接看 [测试报告 · 未覆盖项](docs/TEST_REPORT.md#未覆盖与已知边界)，包括：API 37 真机运行、系统分享面板实际发送、拒绝定位权限 / 离线时坐标回退的真机路径、超大备份与损坏归档的边界样例、平板与横屏。
+
+---
+
+## 文档与许可
+
+- [设计说明](docs/DESIGN.md)：玻璃、金字塔纱幕、阴影、面板、图标与排版的设计取舍；四条关键修改的落地方式。
+- [测试报告](docs/TEST_REPORT.md)：环境、步骤、证据与未覆盖项。
+- [截图索引](docs/screenshots/README.md)。
+- [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) / [NOTICE](NOTICE)：GlassUI、Miuix、AndroidX、Compose、Kotlin、BigDataCloud 与示例照片的归属。
+- 本项目源码以 [Apache‑2.0](LICENSE) 发布；第三方组件保留各自许可。示例照片仅用于演示，来自 Unsplash，按 [Unsplash License](https://unsplash.com/license) 使用；应用本身不内置这些照片。
+
+<p align="center"><sub>把日子，记成故事。愿每一页都轻一点，暖一点。</sub></p>
