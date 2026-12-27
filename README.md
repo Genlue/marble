@@ -254,10 +254,11 @@ $env:JAVA_HOME = "C:\path\to\jdk-21"
 ## 验证摘要
 
 - **单测**：`NoteIntelligenceTest` 17 + `NoteFeedTest` 2 + `UpdateLogicTest` 8 + `LocationNameTest` 7，共 34 / 34 通过（0 失败、0 跳过）。
-- **2026-12-27 后续调整轮**：MuMu Android 15（API 35）上以 debug 包实测：新建手记先弹标题面板、空标题保存与预览、点「智能」生成「下班路上的晚霞」、发布后预览 / 详情 / 首页不再出现标签与「手记会这样读」；首页「改文字」套用预设并保存生效；标题步骤结束后自动弹出定位权限，允许后自动定位到 大连市 · 长海县（无坐标兜底）；设置页自动 / 手动检查更新，真实命中 GitHub API 限流时界面显示「检查得太频繁了，请过一会儿再试」。release（R8 + 资源压缩，约 2.9 MB）构建成功。
+- **2026-12-27 后续调整轮**：MuMu Android 15（API 35）上以 debug 包实测：新建手记先弹标题面板、空标题保存与预览、点「智能」生成「下班路上的晚霞」、发布后预览 / 详情 / 首页不再出现标签与「手记会这样读」；首页「改文字」套用预设并保存生效；标题步骤结束后自动弹出定位权限，允许后自动定位到 大连市 · 长海县（无坐标兜底）；设置页自动 / 手动检查更新，真实命中 GitHub API 限流时界面显示「检查得太频繁了，请过一会儿再试」；用低版本调试包实测「发现新版本 v1.0.1 → 下载 2.7 MB → SHA-256 / 安装包解析 → 提示测试版不能覆盖正式版」。release（R8 + 资源压缩，约 2.9 MB）构建成功。
+- **v1.1.0 发布**：[GitHub Actions 运行 52096892808](https://github.com/Genlue/shouji/actions/runs/52096892808) 成功（34 项单测 → assembleRelease → apksigner 校验 → GitHub Release）。[Release v1.1.0](https://github.com/Genlue/shouji/releases/tag/v1.1.0) 资产：`shouji-v1.1.0.apk`（2,901,528 字节，versionName 1.1.0 / versionCode 3）、`SHA256SUMS.txt`、`shouji-demo-backup.zip`。APK 实际 SHA-256 与校验文件一致（`2588d606…3210cb`），签名证书 SHA-256 为 `65f6ac…2c94`，与 v1.0.0 / v1.0.1 相同；在 MuMu Android 15 上从已装 v1.0.1 直接覆盖安装成功，原有 4 篇手记 / 5 张照片 / 193 字全部保留，设置页显示 v1.1.0。
 - **2026-12-27 修复轮**：MuMu Android 15 上对 release 构建验证了新标题（「清晨的雾气」「好热的天气」）、改标题面板随 IME 上移（成稿预览与详情页）、手动标题保存 / 用回智能标题、搜索列表与 Snackbar 避让、退出确认前自动收键盘、筛选胶囊弹性展开，以及 53 篇测试数据的分页加载与按月归档；证据见 [修复回归截图](docs/screenshots/fix-20261227/README.md) 与测试报告第 7 节。v1.0.1 由 tag `v1.0.1` 触发 GitHub Actions 自动构建、签名校验并发布。
 - **构建**：debug、release（R8 + 资源压缩，约 2.8 MB）均成功；release 包在模拟器上冷启动并完成首页、导入、定位、编辑、预览、导出等验证。v1.0.1 的正式发布包由 GitHub Actions 构建（单测 → assembleRelease → apksigner → GitHub Release），证书 SHA-256 与 v1.0.0 相同（`65f6ac…2c94`），可直接覆盖安装。
-- **自动发布**：[`.github/workflows/release.yml`](.github/workflows/release.yml) 在 `v*` tag 上自动发布，`workflow_dispatch` 可先试跑构建并下载 Actions artifact；本次 v1.0.1 走的就是该工作流。
+- **自动发布**：[`.github/workflows/release.yml`](.github/workflows/release.yml) 在 `v*` tag 上自动发布，`workflow_dispatch` 可先试跑构建并下载 Actions artifact；v1.0.1 与 v1.1.0 均走该工作流。
 - **Android 17.2 / API 37 复核**：官方 Android 17.2 Google APIs x86_64 镜像 + Android Emulator 37.4.5（WHPX）；release 冷启动、玻璃/顶纱、4 篇示例导入、定位权限弹窗、重启持久化均通过。MuMu 6.8.23.0 官方最高 Android 15，无法建立 Android 17 实例；已通过 CLI 与官网核实并记录在测试报告。
 - **定位**：权限弹窗 → 允许 → 得到 `大连市 · 长海县`（最终版 `localityLanguage=zh-Hans`）；系统代理设为 `127.0.0.1:9` 后仍成功，证明 `Proxy.NO_PROXY` 生效。
 - **备份**：导出 4 篇/5 图 → 归档 672 KB，解包含 4 篇完整手记；重复导入跳过 4 篇；清空（notes.json 为空、images 目录清空）后从备份恢复，冷启动后仍在。
