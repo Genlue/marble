@@ -18,6 +18,7 @@
 | 实测环境 | MuMu 模拟器，**Android 15 / API 35**，1080 × 1920，浅色与深色主题 |
 | 安装包 | [`dist/手记-v1.0.0.apk`](dist/手记-v1.0.0.apk)（release，2.7 MB，R8 + 资源压缩） |
 | 调试包 | [`dist/手记-v1.0.0-debug.apk`](dist/手记-v1.0.0-debug.apk)（42 MB，可与正式包共存） |
+| 源码包 | [`dist/手记-v1.0.0-source.zip`](dist/手记-v1.0.0-source.zip)（35 MB，含 `glassui-maven/`、图标生成脚本、文档与截图；不含 `reference/`、构建产物与本机路径） |
 | 校验值 | [`dist/SHA256SUMS.txt`](dist/SHA256SUMS.txt) |
 | 示例备份 | [`samples/shouji-demo-backup.zip`](samples/shouji-demo-backup.zip)（4 篇 · 4 种版式 · 5 张照片） |
 
@@ -60,7 +61,7 @@
 - 底部菜单、筛选、标题编辑、删除确认、清空确认等面板使用 **GlassUI 的 `glassPanel`**：`GlassMaterial(blur = 11dp, SrcOver 纸色层)` + `GlassShape(smoothing = 0.7)`，采样背后页面，而不是叠一层假透明 PNG。
 - 首页、编辑、预览、详情、搜索、设置顶部有 **五级高斯金字塔纱幕**（32 / 18 / 8 / 2 / 0 dp 的 Blur + `BlendMode.Plus` 叠加，再压一层淡纸色 scrim）。这是从 GlassUI 的 `LiquidTopBlur` 移植的同一套思路，滚动时能看见内容在胶囊背后被渐次模糊、提亮。
 - 阴影是自绘的 8 dp 轻柔环境影，不放进会被裁切的玻璃 layer 里；浅色与深色都保持克制，没有矩形截断。
-- 细节见 [设计说明](docs/DESIGN.md#液态玻璃实现)。
+- 细节见 [设计说明](docs/DESIGN.md)。
 
 ### 此刻在哪里（可选）
 - 只在用户点「获取定位」时请求运行时权限（粗略/精确位置二选一均可），不申请后台定位。
@@ -210,7 +211,7 @@ $env:JAVA_HOME = "C:\path\to\jdk-21"
 - **玻璃**：底部面板文字在最终版中恢复为全对比度；关闭了 GlassUI 在 MuMu 上会产生纯白锯齿边的加色 bloom stroke，改用干净的抗锯齿细边；所有截图见上。
 - **图标**：按反馈把自适应图标内容缩小（半径 39dp → 34.5dp）并向右下移 2.2dp；圆角主图标的裁切也同步缩小约 8% 并向右下偏；单色主题图标重画为清晰的记事本 + 笔线形。
 
-未实测或仍有边界的部分请直接看 [测试报告 · 未覆盖项](docs/TEST_REPORT.md#未覆盖与已知边界)，包括：API 37 真机运行、系统分享面板实际发送、拒绝定位权限 / 离线时坐标回退的真机路径、超大备份与损坏归档的边界样例、平板与横屏。
+未实测或仍有边界的部分请直接看 [测试报告](docs/TEST_REPORT.md) 的「未覆盖与已知边界」一节，包括：API 37 真机运行、系统分享面板实际发送、拒绝定位权限 / 离线时坐标回退的真机路径、超大备份与损坏归档的边界样例、平板与横屏。
 
 ---
 

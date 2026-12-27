@@ -17,7 +17,7 @@
 - 上游：<https://github.com/compose-miuix-ui/miuix>
 - GlassUI 的 `android-overlay` 是对 Miuix 的液态玻璃 fork（38 个修改/新增文件，见 `reference/GlassUI/android-overlay/UPSTREAM.md` 与 `miuix-modifications.patch`）。
 - `glassui-maven/` 中的 `0.9.5-07186eb-SNAPSHOT` 工件由该 fork 构建/发布到本地仓库；为在本地 Maven 解析，调整了 `.module` 元数据并使用了无时间戳的 SNAPSHOT 文件名别名。这是本地快照，不是 Miuix 官方发布的版本。
-- 应用使用它的 `glassEffect`（模糊、鲜活度、SDF 折射、按压缩放）、`glassPanel`（底部面板材质）、`LayerBackdrop` / RuntimeShader 基础设施，以及图标 / 形状工具。应用侧关闭了库的加色 bloom 描边（原因见 [设计说明](docs/DESIGN.md#34-毛刺白边原因与处理)），其余光学由库管线计算。
+- 应用使用它的 `glassEffect`（模糊、鲜活度、SDF 折射、按压缩放）、`glassPanel`（底部面板材质）、`LayerBackdrop` / RuntimeShader 基础设施，以及图标 / 形状工具。应用侧关闭了库的加色 bloom 描边（原因见 [设计说明](docs/DESIGN.md)），其余光学由库管线计算。
 
 ### LiquidTab（光学参考）
 - 仓库：<https://github.com/big-dictator/LiquidTab>
