@@ -3,6 +3,8 @@
 > 一款纯本地、端侧智能、以 [GlassUI](https://github.com/Genlue/GlassUI) 安卓端液态玻璃为视觉核心的手记 App。  
 > 照片 + 随手写几句，手记替你拟题、读懂情绪、取色并选好版式。
 
+仓库：<https://github.com/Genlue/shouji> · 发布页：[Release v1.0.0](https://github.com/Genlue/shouji/releases/tag/v1.0.0)
+
 <p>
   <img src="docs/screenshots/01_home.png" width="30%" alt="首页">
   <img src="docs/screenshots/12_detail_journal.png" width="30%" alt="手账拼贴">
@@ -16,11 +18,10 @@
 | 编译 / 目标 SDK | Android 17：compileSdk **37.2**，targetSdk **37** |
 | 最低系统 | Android 13（API 33，GlassUI 模糊管线要求的底线） |
 | 实测环境 | MuMu 6.8.23.0，**Android 15 / API 35**（主手工测试）；Google Android Emulator 37.4.5，**Android 17.2 / API 37**（release 复核），均 1080 × 1920 |
-| 安装包 | [`dist/手记-v1.0.0.apk`](dist/手记-v1.0.0.apk)（release，2.7 MB，R8 + 资源压缩） |
-| 调试包 | [`dist/手记-v1.0.0-debug.apk`](dist/手记-v1.0.0-debug.apk)（42 MB，可与正式包共存） |
-| 源码包 | [`dist/手记-v1.0.0-source.zip`](dist/手记-v1.0.0-source.zip)（约 42 MB，含 `glassui-maven/`、图标生成脚本、文档与 Android 17.2 复核截图；不含 `reference/`、构建产物与本机路径） |
-| 校验值 | [`dist/SHA256SUMS.txt`](dist/SHA256SUMS.txt) |
-| 示例备份 | [`samples/shouji-demo-backup.zip`](samples/shouji-demo-backup.zip)（4 篇 · 4 种版式 · 5 张照片） |
+| 安装包 | [**shouji-v1.0.0.apk**](https://github.com/Genlue/shouji/releases/download/v1.0.0/shouji-v1.0.0.apk)（release，2.7 MB，R8 + 资源压缩） |
+| 源码 | 本仓库 `main` 分支（tag `v1.0.0`）；Release 页面的 **Source code (zip)** 为 GitHub 自动生成，已包含 `glassui-maven/`、图标脚本、文档与 Android 17.2 复核截图 |
+| 校验值 | [`SHA256SUMS.txt`](https://github.com/Genlue/shouji/releases/download/v1.0.0/SHA256SUMS.txt)（APK / 示例备份） |
+| 示例备份 | [`shouji-demo-backup.zip`](https://github.com/Genlue/shouji/releases/download/v1.0.0/shouji-demo-backup.zip)（4 篇 · 4 种版式 · 5 张照片；仓库内也有 [`samples/shouji-demo-backup.zip`](samples/shouji-demo-backup.zip)） |
 
 > **关于 Android 17**：应用使用 Android 17 的 SDK（API 37.2）编译、targetSdk 37。**MuMu 模拟器目前没有 Android 17 环境**——本机 MuMu 6.8.23.0 的两个实例均为 Android 15.0；`MuMuManager.exe upgrade --vmindex 0 --android_version 17` 返回 `unsupported upgrade target Android version: 17`（errcode 60018），官网也仍以 Android 15 为最新镜像。因此除 MuMu Android 15 全套手工测试外，另安装了官方 **Android 17.2（API 37.2）Google APIs x86_64 系统镜像**，在 Android Emulator 上安装同一份 release APK 复核：冷启动、首页、滚动时金字塔模糊与玻璃胶囊、详情、更多/筛选玻璃面板、系统文件选择器导入示例备份（4 篇 / 5 张照片）、定位权限弹窗、杀进程重启后数据保留均通过（截图见 [Android 17.2 复核截图](docs/screenshots/android17/README.md)）。定位地名解析在 API 37 模拟器上因 GNSS 注入未取得 fix，仍以 MuMu Android 15 的实测为准。
 
@@ -28,9 +29,9 @@
 
 ## 立即体验
 
-1. 安装正式包：`adb install -r dist/手记-v1.0.0.apk`。
+1. 从 [Release v1.0.0](https://github.com/Genlue/shouji/releases/tag/v1.0.0) 下载 `shouji-v1.0.0.apk` 后安装：`adb install -r shouji-v1.0.0.apk`（也可在 Android 设备上直接点击 APK 安装）。
 2. 首次启动是空状态，可以直接点 **写手记**。
-3. 想先看排好版的示例：把 `samples/shouji-demo-backup.zip` 放进手机的 `Download` 文件夹，打开 **设置与数据 → 导入手记备份** 选中它。示例包含 4 篇手记，正好覆盖四种版式：
+3. 想先看排好版的示例：把 Release 里的 `shouji-demo-backup.zip`（或仓库中的 `samples/shouji-demo-backup.zip`）放进手机的 `Download` 文件夹，打开 **设置与数据 → 导入手记备份** 选中它。示例包含 4 篇手记，正好覆盖四种版式：
    - **杂志感**：[`13_detail_magazine.png`](docs/screenshots/13_detail_magazine.png) · 晚霞
    - **明信片**：[`11_detail_postcard.png`](docs/screenshots/11_detail_postcard.png) · 山雾
    - **手账拼贴**：[`12_detail_journal.png`](docs/screenshots/12_detail_journal.png) · 拿铁与花（3 张照片）
