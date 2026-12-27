@@ -64,15 +64,12 @@ jobs:
           fi
           test -d "$SDK_ROOT/platforms/android-37.2"
           test -x "$SDK_ROOT/build-tools/37.0.0/apksigner"
-          if [ ! -d "$SDK_ROOT/ndk/29.0.14206865" ] || [ ! -d "$SDK_ROOT/cmake/3.22.1" ]; then
+          if [ ! -d "$SDK_ROOT/ndk/29.0.14206865" ] || [ ! -x "$SDK_ROOT/cmake/3.22.1/bin/cmake" ]; then
+            echo "Installing NDK 29.0.14206865 and CMake 3.22.1"
             { yes 2>/dev/null || true; } | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-            if "$SDKMANAGER" --list 2>/dev/null | grep -q 'ndk/29\.0\.14206865'; then
-              echo "Installing NDK and CMake with slash-style ids"
-              { yes 2>/dev/null || true; } | "$SDKMANAGER" "ndk/29.0.14206865" "cmake/3.22.1" || true
-            else
-              echo "Installing NDK and CMake with legacy semicolon ids"
-              { yes 2>/dev/null || true; } | "$SDKMANAGER" "ndk;29.0.14206865" "cmake;3.22.1" || true
-            fi
+            # sdkmanager --list prints slash-style ids on newer releases but still
+            # expects the canonical semicolon package path when installing.
+            { yes 2>/dev/null || true; } | "$SDKMANAGER" "ndk;29.0.14206865" "cmake;3.22.1"
           fi
           test -d "$SDK_ROOT/ndk/29.0.14206865"
           test -x "$SDK_ROOT/cmake/3.22.1/bin/cmake"
