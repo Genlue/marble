@@ -3,6 +3,7 @@ package com.shouji.notes.data
 import android.content.Context
 import android.net.Uri
 import com.shouji.notes.core.Note
+import com.shouji.notes.core.NoteFeed
 import com.shouji.notes.core.NoteImage
 import com.shouji.notes.core.isCoordinateLabel
 import java.io.BufferedInputStream
@@ -241,15 +242,16 @@ class BackupManager(
                 if (t is BackupException) throw t
                 throw BackupException("导入失败，未修改现有手记")
             }
-            merged.sortByDescending { it.createdAt }
+            // Same strict creation-time order as the local store: imports never reorder by edit time.
+            val ordered = NoteFeed.newestFirst(merged)
             return ImportResult(
                 summary = ImportSummary(
                     added = added,
                     skipped = skipped,
                     images = importedImages,
-                    totalNotes = merged.size,
+                    totalNotes = ordered.size,
                 ),
-                notes = merged,
+                notes = ordered,
             )
         }
     }

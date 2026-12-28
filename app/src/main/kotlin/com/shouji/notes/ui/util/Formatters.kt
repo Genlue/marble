@@ -35,6 +35,28 @@ object Formatters {
         return "${z.year}年${z.monthValue}月${z.dayOfMonth}日 · ${weekdays[z.dayOfWeek.value - 1]}"
     }
 
+    /** e.g. 12月27日 · 周日 (adds the year only when it is not the current year). */
+    fun datePill(epochMillis: Long, todayMillis: Long = System.currentTimeMillis()): String {
+        val z = zdt(epochMillis)
+        val today = zdt(todayMillis)
+        val base = if (z.year == today.year) {
+            "${z.monthValue}月${z.dayOfMonth}日"
+        } else {
+            "${z.year}年${z.monthValue}月${z.dayOfMonth}日"
+        }
+        return "$base · ${weekdays[z.dayOfWeek.value - 1]}"
+    }
+
+    /** Stable day bucket key, e.g. 2026-12-27. */
+    fun dayKey(epochMillis: Long): String {
+        val z = zdt(epochMillis)
+        return "%04d-%02d-%02d".format(z.year, z.monthValue, z.dayOfMonth)
+    }
+
+    /** Day heading on the home archive, e.g. 12月27日 · 周日 (with year when it differs). */
+    fun dayTitle(epochMillis: Long, todayMillis: Long = System.currentTimeMillis()): String =
+        datePill(epochMillis, todayMillis)
+
     /** e.g. 12月27日 · 午后 */
     fun dateWithTimeWord(epochMillis: Long): String =
         "${dateShort(epochMillis)} · ${NoteIntelligence.timeWord(hour(epochMillis))}"

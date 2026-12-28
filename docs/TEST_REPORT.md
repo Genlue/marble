@@ -355,66 +355,37 @@
 
 ### 8.2 自动化与构建
 
-- `TitleAssistTest` 10 项覆盖：标题清理（引号、书名号、「标题：」前缀、`<think>` 块、多行、超长截断）、候选取图均匀分布（≤3 张）、云端 user prompt（照片数量 / 地点 / 文字）、本地 localPrompt（无 system 轮、媒体占位与关闭思考块）、`NoteIntelligence.titleKeywords` 中文关键词（时间 / 地点 / 修饰+主体 / 活动）、Base URL 归一化（补 https、去尾斜杠、去掉 /chat/completions、拒绝 ftp 与 query）、endpoint 与 reasoningWire（DeepSeek 的 none/low/high/max；其他服务不发 none）、chatRequestBody（图片 data URL、detail=low、reasoning_effort）、models/balance/chat/error 解析。
-- 构建中修复：llama.cpp 的 CMake unity build 会生成含绝对路径的 `#include`，工程路径包含中文（「手记」）时 clang 无法打开——在应用侧 `app/src/main/cpp/CMakeLists.txt` 对 `llama` 目标关闭 `UNITY_BUILD`（不改上游源码）；Debug 原生构建也强制 `-O2`，保证调试包推理速度。
 
-### 8.3 手工验证（MuMu Android 15，x86_64）
+---
 
-| # | 检查项 | 结果 | 证据 / 备注 |
+## 9. 2026-12-28 图标 · 排序 · 日历 · 选择胶囊 · 多列瀑布流
+
+### 9.1 测试环境与数据
+
+- **设备**：MuMu 6.8.23.0，Android 15 / API 35，1080 × 1920（360dp × 3x）；debug（`com.shouji.notes.debug`）与 release（`com.shouji.notes`，R8 + 资源压缩）均安装实测。
+- **数据**：debug 用 41 条合成的 `files/notes.json`（39 篇已发布 + 2 篇草稿；跨 2025-12 与 2026-10 ～ 2026-12；9 篇收藏；27 张照片引用，复用已有图片文件；其中旧手记的 `updatedAt` 被故意设为 2026-12-28，以验证排序不看修改时间）。release 环境保留原有 4 篇示例手记 / 5 张照片，验证覆盖升级与日期归档。
+- **构建**：`JAVA_HOME` 指向 Gradle 托管的 JDK 21；`testDebugUnitTest` 49 / 49 通过；`assembleDebug`（59.4 MB）与 `assembleRelease`（18,500,621 字节）均成功。
+
+### 9.2 用例与结果
+
+| # | 检查项 | 结果 | 说明 |
 | --- | --- | --- | --- |
-| N1 | 新建手记不弹标题面板 | PASS | 点「写手记」直接进入编辑器，无标题弹窗；自动定位正常；`build/s2.png` |
-| N2 | 准备确认时才取标题 | PASS | 写文字 / 加图后点「一键成稿」→ 标题确认面板（加载态 → 建议标题 + 来源）→「确定」→ 成稿预览；`build/t1.png`、`t2.png`、`t3.png`、`e6.png`、`e7.png` |
-| N3 | 标题面板功能 | PASS | 「换一题」「留空」「用回内置标题」「停止等待，先用内置标题」、点遮罩 / 返回不改标题继续到预览；编辑器标题行与预览「改标题」打开同一面板；已确认 / 未改内容再次进入预览不重复弹窗 |
-| N4 | 设置 → 标题助手 · 四模式 | PASS | 内置 / 仅本地 / 仅云端 / 云端优先，说明文字随模式切换；`build/s3.png`、`s4.png` |
-| N5 | 本地模型一键下载 | PASS | Hugging Face：mmproj 113,564,288 bytes、主模型 463,741,120 bytes，SHA-256 校验通过；界面显示文件名 / 百分比 / 当前文件与总进度；`build/s6.png`、`s8.png`；文件位于 `files/models/visionpsy2/` |
-| N6 | 暂停 / 继续（断点续传） | PASS | 下载到 32,899,599 bytes 时暂停，`.part` 保留、界面「已暂停，已下载 31.4 MB（未完成）」；继续下载后两文件完整（113,564,288 / 463,741,120）且校验通过 |
-| N7 | 删除与重新下载 | PASS | 「删除本地模型」→ 二次确认面板 → 删除后目录清空、状态回到未下载、Snackbar「本地模型文件已删除」；重新下载再次成功；`build/f1.png`、`f2.png` |
-| N8 | 本地拟题（中文图文） | PASS | 示例手记「下班路上的粉橘色晚霞」+ 晚霞照片 → 模型给出「粉橘色晚霞与木质栈道」，来源「本地模型 · VisionPsy2-850M」，确认后进入预览；`build/e6.png` |
-| N9 | 本地拟题（图文线索缺失回退） | PASS | 英文手记无中文关键词时仅用照片（截图照片给出「本地模型·VisionPsy2-850M」）；纯文字无线索 / 模型未下载时回退内置并写明原因 |
-| N10 | 外部 API · 获取模型 | PASS | Base URL 填 `http://10.0.2.2:8765/v1`（界面提示 http 明文风险）→「获取模型」列出 mock 的 3 个模型（按 id 排序）→ 点选 `mock-vision-one`；`build/c3.png`、`c4.png`；mock 日志 GET /v1/models `hasAuth=true` |
-| N11 | 外部 API · 余额 | PASS | 「查询余额」→「可用余额：¥88.80（赠送 8.80 / 充值 80.00）」；`build/c5.png`；mock 日志 GET /v1/user/balance `hasAuth=true` |
-| N12 | 外部 API · 推理强度与图片输入 | PASS | 选「低」保存；mock 日志 POST /v1/chat/completions：`reasoning_effort=low`、`model=mock-vision-one`、`hasAuth=true`、`imageParts=1`、`bodyLength=58962`（含 base64 JPEG）、`textLength=90`；界面显示「来自：外部 API · mock-vision-one」、标题「午后窗边的猫」；`build/d4.png` |
-| N13 | 云端优先 · 云端失败回退本地 | PASS | 停止 mock 后点「换一题」→ 面板提示「外部 API 不可用（调用外部 API 失败，请检查网络后再试），已改用本地模型」并显示本地模型标题；`build/d6.png` |
-| N14 | 云端错误信息 | PASS（单测 + 代码） | 400 / 401 / 402 / 403 / 404 / 422 / 429 / 5xx / 3xx 中文映射、服务器 message 解析、超时 / DNS / SSL 文案；未对真实 DeepSeek 触发 401 / 402 |
-| N15 | API Key 存储 | PASS | SharedPreferences `shouji_title_assist` 仅存 `ks:` 前缀密文（AndroidKeyStore AES-GCM）；保存后重启应用仍可获取模型与余额；导出备份不包含该偏好 |
-| N16 | MuMu 相册选图修复 | PASS | 修复前日志 ImageDecoder「Input was incomplete」/「Canvas: trying to use a non-premultiplied bitmap」；修复后日志 `BitmapFactory reports 1080x1920` 并成功写入 `files/images/`；`build/d3.png`；示例备份经系统文件选择器导入 4 篇 / 5 张照片成功（导入后 notes.json 6 篇、images 目录 10 个文件含缩略图） |
-| N17 | release 包覆盖安装与启动 | PASS | `adb install -r dist/shouji-v1.2.0.apk`（最终发布的 v1.3.0 对应 `dist/marble-v1.3.0.apk`）覆盖 MuMu 上的 v1.0.0 成功；系统 versionName 1.2.0 / versionCode 4；原有 4 篇手记 / 5 张照片保留；设置页版本显示 v1.2.0 |
-| N18 | release 包本地模型实测 | PASS | 在 release 包内点击下载模型（约 225 秒完成，两文件大小精确）→ 默认「云端优先」未配置云端时提示「还没配置外部 API，已改用本地模型」→ 示例手记 + 晚霞照片拟题得到「粉橘色晚霞与木质栈道」；release 包 logcat 未见 `UnsatisfiedLinkError` / 应用 `FATAL EXCEPTION`（JNI 类名保留生效） |
-| N19 | 崩溃检查 | PASS | 上述流程 logcat 未见应用 `FATAL EXCEPTION`（仅 uiautomator 进程自身收尾日志） |
-| N20 | 测试残留清理 | PASS | debug 包的 `shared_prefs/shouji_title_assist.xml` 已删除（云端测试配置清空、模式随默认回到「云端优先」）；模拟器 `/data/local/tmp` 的测试 CLI / 模型副本 / 提示词 / 测试照片已删除；本轮产生的 `/sdcard` 临时截图、`ui*.xml`、Download 测试备份与推送的示例照片已删除；mock 已停止；debug 与 release 包内已下载的本地模型保留 |
+| D1 | 桌面图标缩放 | PASS | 重装后 Lawnchair 桌面上的 debug / release Marble 图标都是完整玻璃弹珠罐构图，尺寸与其它图标一致，与首页 Marble 左侧小图标同内容；自适应前景改为 108dp 图层居中的 72dp 画幅 |
+| D2 | 创建时间排序 | PASS | 「倒带」首屏为 `2025年12月25日 · 周四`（最旧，且其 `updatedAt` 是最近的 2026-12-28）；「默认」首屏为 `12月28日` 最新；`createdAt` 相同的极端情况由单测覆盖 id 稳定平局 |
+| D3 | 按日期归档 | PASS | 首页标题由「按月」改为「按日」：`12月28日 · 周一 [今天] — 1 篇`、`11月15日 · 周日 — 5 篇`、`2025年12月25日 · 周四 — 2 篇`（跨年带年份）；日期标题完整不截断 |
+| D4 | 日历面板 | PASS | 顶部日期胶囊、日期标题都能打开；按周一起始的 6 行月历；2026-12 显示 `这个月 18 篇 · 6 天有手记`（圆点 5/12/18/20/27/28），翻到 2026-11 显示 `14 篇 · 3 天`（圆点 1/15/28）；「今天」可回到当月；只有有手记的日期可点 |
+| D5 | 日历跳转与连续滚动 | PASS | 在 2026-11-15 选择日期后自动加载到第 2 页（该日位于第 24 篇之后），停在 `11月15日 · 周日` 标题且位于顶部胶囊下方（1 列与 3 列均验证）；继续上滑依次穿过 `11月1日`、`10月18日` 等相邻日期分区；在随机模式下选 12 月 12 日会落到该次洗牌中第一篇属于那天的 `一杯热可可`（卡片标注 12月12日） |
+| D6 | 选择胶囊选项 | PASS | 菜单为 随机 / 倒带 / 收藏 / 默认；默认 = 全部并按创建时间倒序；倒带 = 最旧到最新；收藏 = 仅 9 篇红心手记，日期计数也只统计收藏；随机 = 打乱顺序，顶部显示「随机翻一翻 · 共 39 篇」与「换一批」，再次点击后首屏顺序改变 |
+| D7 | 弹出胶囊宽度 | PASS | 截图核对触发胶囊与弹出四枚胶囊左右边界一致（约 88dp 宽，触发胶囊内容宽 15+6+26+3+15dp + 左右 12dp 内边距），没有额外最小宽度；屏幕边缘时只做夹取 |
+| D8 | 展开 / 收起动画 | PASS | 通过设备端连续 `screencap` 抓帧：展开时四枚胶囊从触发胶囊中心错峰弹入并柔和收敛；收起时从下往上错峰缩回触发中心并淡出；收起过程中遮罩层不再挂载点击处理 |
+| D9 | 快速连点 | PASS | 以 50–80 ms 间隔连续点击触发胶囊 5 次（触碰遮罩与触发胶囊交替），最终菜单保持展开且动画完整；不出现“吞掉展开动画”或状态错乱 |
+| D10 | 1 / 2 / 3 列瀑布流 | PASS | 设置 →「首页瀑布流」可选 1 / 2 / 3 列：1 列为原有整张纸片卡片；2 列为错落双列（照片/文字短札不同高度）；3 列为三列封面速览（方形封面 + 2 行标题 + 时间 + 收藏/多图徽标）；列数在重启应用后仍保留（验证 3 列 → 杀进程重开 → 仍为 3 列，再切回 1 列） |
+| D11 | release 包冒烟 | PASS | release 覆盖安装 v1.2.0（原 4 篇 / 5 张照片保留），启动正常、首页按日归档、顶部菜单展开与收起、日历面板打开均正常；R8 后图标与功能无异常 |
+| D12 | 单元测试 | PASS | `NoteFeedTest` 2 → 7 项：严格创建时间排序（忽略 `updatedAt` / 草稿 / 收藏）、随机洗牌同种子可复现且不丢笔记、按日分组与分页总数、日历 6 周网格与周一对齐、日期计数、列数 1..3 夹取；全部 5 个测试类共 49 / 49 通过 |
 
-### 8.4 未覆盖与边界
+### 9.3 未覆盖与边界
 
-- **没有真实 DeepSeek API Key**：DeepSeek 当前文档（2026-12）的模型列表、`/user/balance` 与 `reasoning_effort`（`none/low/high/max`，`medium` 映射为 `high`）均已按文档接入，但仅在本地 OpenAI 兼容 mock 上验证请求格式、界面与回退；实际 DeepSeek 返回质量、计费、限流未验证。其他兼容服务未逐一验证；`none` / `max` 档可能被部分服务拒绝，界面默认档为「关闭」、对非 DeepSeek 服务不发 `none`。
-- **没有在 arm64 真机跑本地推理**：release / debug 都打包了 arm64-v8a 原生库，但只在 MuMu x86_64 上实际运行过模型。MuMu 上仅加载模型 + 纯文字约数秒，带照片约十几秒；真机耗时不同。
-- **小模型质量边界**：VisionPsy2-850M 容易复述长文本 / 英文原文；因此本地路径采用「短中文指令 + 内置引擎提取的中文关键词 + 最多 3 张照片」，无照片或无线索时回退内置启发式。云端标题质量取决于用户填写的服务与模型。
-- **图片与文字发送范围**：外部 API 最多发送 3 张均匀抽取的照片（最长边 768 px、JPEG q80、`image_url` 的 `detail=low`）与手记正文前 900 字；本地模型最多 3 张（最长边 512 px RGB）与关键词。定位名称不进入拟题提示词。
-- **网络**：模型下载实测 Hugging Face 主源（578 MB 约 2 分钟完成）；hf-mirror.com 回退分支未在真实断网 / 镜像环境下单独验证；暂停后继续已验证同一主源 Range 续传与完整校验。云端 mock 经 `10.0.2.2`（宿主回环）访问，未验证真实公网 HTTPS 代理 / 证书异常场景。
-- **未复测**：Android 17.2 模拟器、横屏 / 平板 / 折叠屏、系统字体 200%、多用户 / 工作资料配置下的模型目录与 Keystore 行为。
-
-### 8.5 v1.3.0 更名 Marble / 新图标 / 仓库迁移（静态与构建检查；按要求未再用 MuMu 复测）
-
-| # | 检查项 | 结果 | 备注 |
-| --- | --- | --- | --- |
-| V1 | 应用名 | PASS | `strings.xml` 的 `app_name` = Marble，`aapt2 dump badging` 的 `application-label='Marble'`；启动页、首页品牌胶囊、关于卡片、分享 / 定位权限 / 版式署名、备份文件名与更新缓存名同步；代码包名仍是 `com.shouji.notes`（debug 为 `com.shouji.notes.debug`），覆盖升级不受影响 |
-| V2 | 新图标 | PASS | `design/icon-source.png` 替换为提供的 1254×1254 玻璃弹珠罐插画；裁切 `(120, 250, 1124, 1254)` = 1004×1004；`python tools/make_icons.py` 重新生成 mdpi–xxxhdpi 的 `ic_launcher` / `ic_launcher_round` / `ic_launcher_foreground` / `ic_launcher_monochrome`、`design/icon-512.png` / `icon-mark.png` / `icon-adaptive-layer.png` / `icon-preview.png` 与 `drawable-nodpi/ic_app_mark.png`；自适应背景色 `#FDE9A8`；已查看圆角 / 圆形 / 深色壁纸 / 单色主题预览 |
-| V3 | 备份命名 | PASS（代码 / 构建） | `Formatters.backupName` → `Marble-备份-YYYYMMDD-HHmm.marble.zip`；备份内部格式 `shouji-backup` v1 与解析逻辑未变，旧 `.shouji.zip` 仍可导入；设置卡片文案与新文件名一致 |
-| V4 | 仓库迁移 | PASS | GitHub 仓库 `Genlue/shouji` → `Genlue/marble`（`gh repo rename`）；本地 `origin` 更新；`UpdateManager.LATEST_RELEASE_API` / `RELEASES_PAGE` → `Genlue/marble`；User-Agent 改为 Marble-Android；CI 产物 `marble-v<tag>.apk` / `marble-demo-backup.zip`；README、NOTICE、第三方声明、设计 / 测试文档链接同步；示例备份 `samples/shouji-demo-backup.zip` → `samples/marble-demo-backup.zip` |
-| V5 | 版本与签名 | PASS | `versionName` 1.3.0 / `versionCode` 5；本地 release 17.7 MB（18,563,265 字节，R8 + 资源压缩）；`apksigner` V2 证书 SHA-256 `65f6ac7052d80fbb24b5e1fabd9c04e56ba791bb00fb193b63f339deafeb2c94`（与 v1.0.0–v1.2.0 相同）；`aapt2` 读出 `versionCode='5'` / `versionName='1.3.0'` / label Marble |
-| V6 | 单测 / 构建 | PASS | `testDebugUnitTest` 44 / 44；`assembleDebug`、`assembleRelease` 成功（原生产物在 `app/build/outputs/apk/`；本轮未改原生代码，两套 ABI 的 `libshouji_llama.so` 仍在包内） |
-| V7 | 边界 | — | 按用户要求不再用 MuMu 测试；桌面图标、主题图标与启动页外观只通过资源尺寸 / 预览图 / APK 打包结果核对，没有在模拟器上目视确认 |
-
-### 8.6 v1.3.0 GitHub 发布与资产校验
-
-| 项 | 值 |
-| --- | --- |
-| 版本 | v1.3.0（versionCode 5） |
-| 仓库 / 标签 | `Genlue/marble`（原 `Genlue/shouji`）· tag `v1.3.0` → commit `76537bf` |
-| 试跑 1 | [run 52135510111](https://github.com/Genlue/marble/actions/runs/52135510111)（workflow_dispatch，f014ac4）失败：新版 `sdkmanager --list` 显示 `ndk/29.0.14206865` 斜杠 id，但安装 NDK 仍必须用分号包名（`Failed to find package 'ndk/29.0.14206865'`）→ 工作流改为显式 `"ndk;29.0.14206865" "cmake;3.22.1"` |
-| 试跑 2 | [run 52135660291](https://github.com/Genlue/marble/actions/runs/52135660291) success（8m1s）：NDK / CMake 安装 → 44 项单测 → `assembleRelease` → `apksigner` 校验 → artifact 上传；发布步骤按预期跳过 |
-| 发布运行 | [run 52136727353](https://github.com/Genlue/marble/actions/runs/52136727353) success（6m18s）：tag 与版本匹配 → 44 项单测 → release 构建 → 签名校验 → GitHub Release 发布 |
-| Release | <https://github.com/Genlue/marble/releases/tag/v1.3.0>（Latest；标题「Marble v1.3.0 · 随手记一下」；发布于 2026-12-27T16:26:51Z，非草稿 / 非预发布） |
-| 资产 | `marble-v1.3.0.apk`（18,561,721 字节，SHA-256 `e003129aff3fcda86a78c22366c8d530d88b290017db1c2702af79114ada5dd1`）；`SHA256SUMS.txt`（173 字节，与下载文件哈希一致）；`marble-demo-backup.zip`（646,166 字节，SHA-256 `3e6ced54bf59c2f6129100932a3ac22ddbfa21ec814c19b12726d0db6cca6d87`） |
-| 发布包校验 | 重新下载后 `aapt2 dump badging`：`package com.shouji.notes versionCode='5' versionName='1.3.0'`、`application-label:'Marble'`、`native-code: 'arm64-v8a' 'x86_64'`；`apksigner` V2 证书 SHA-256 `65f6ac7052d80fbb24b5e1fabd9c04e56ba791bb00fb193b63f339deafeb2c94`（与 v1.0.0–v1.2.0 相同）；包内 `lib/arm64-v8a/libshouji_llama.so` 7,305,120 字节、`lib/x86_64/libshouji_llama.so` 7,862,208 字节 |
-| 本地 / CI 差异 | 本地构建 release 18,563,265 字节（SHA-256 `6ca638da0e400a5bc4ee50077b616d3c7877c851c0d8e64335d8b31e1086c7dc`），CI 发布包 18,561,721 字节（`e003129a…`）；两者 44/44 单测与签名证书一致，正式校验以 Release 的 `SHA256SUMS.txt` 为准；下载到 `dist/release-v1.3.0/`，同一份 APK 亦置于 `dist/marble-v1.3.0.apk` |
-| 未复测 | 按用户要求未在 MuMu 上安装 v1.3.0；桌面图标、启动页与通知栏名称只通过资源尺寸 / 预览图 / `aapt2` 输出核对 |
+- 只在 MuMu Android 15（x86_64）与 1080×1920 竖屏下实测；未在真机、平板、横屏、超小屏（< 360dp 宽）与系统字体放大下逐项回归。
+- 3 列卡片在窄屏下的文本裁剪（`大连市 · 长…`）属于设计内的单行省略；未额外做系统字号 200% 的适配测试。
+- 日历只允许点选有手记的日期；空白日期仍可翻月查看但不响应点击（设计选择）。
+- 本轮随 **v1.3.1（versionCode 6）** 发布：release APK 由 GitHub Actions 使用仓库 Secrets 中的同一 debug 证书签名构建，可覆盖安装 v1.3.0 及更早版本。

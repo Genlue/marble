@@ -26,8 +26,8 @@ android {
         // GlassUI's Android blur pipeline is native to Android 13+ (API 33).
         minSdk = 33
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.3.1"
         ndk {
             // Phones are arm64; MuMu and most desktop emulators run x86_64.
             abiFilters += listOf("arm64-v8a", "x86_64")

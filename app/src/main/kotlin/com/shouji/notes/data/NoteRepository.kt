@@ -3,7 +3,9 @@ package com.shouji.notes.data
 import android.content.Context
 import com.shouji.notes.core.HomeCopy
 import com.shouji.notes.core.HomeCopyPresets
+import com.shouji.notes.core.HomeLayout
 import com.shouji.notes.core.Note
+import com.shouji.notes.core.NoteFeed
 import com.shouji.notes.core.isCoordinateLabel
 import java.io.File
 import java.io.FileOutputStream
@@ -34,7 +36,7 @@ class NoteRepository(context: Context) {
             decoded.notes
                 .filter { it.id.isNotBlank() }
                 .map { note -> if (isCoordinateLabel(note.locationName)) note.copy(locationName = null) else note }
-                .sortedByDescending { it.createdAt }
+                .let(NoteFeed::newestFirst)
         } catch (_: Throwable) {
             // Never destroy a damaged store silently: keep it aside for recovery.
             val quarantine = File(appContext.filesDir, "notes.corrupt.${System.currentTimeMillis()}.json")
@@ -97,9 +99,18 @@ class SettingsStore(context: Context) {
             .apply()
     }
 
+    /** Home waterfall column count; 1, 2 or 3 columns, each with its own card rules. */
+    fun homeColumns(): Int =
+        HomeLayout.sanitizeColumns(prefs.getInt(KEY_HOME_COLUMNS, HomeLayout.DEFAULT_COLUMNS))
+
+    fun setHomeColumns(columns: Int) {
+        prefs.edit().putInt(KEY_HOME_COLUMNS, HomeLayout.sanitizeColumns(columns)).apply()
+    }
+
     companion object {
         private const val KEY_THEME = "theme_mode"
         private const val KEY_HOME_TITLE = "home_title"
         private const val KEY_HOME_SUBTITLE = "home_subtitle"
+        private const val KEY_HOME_COLUMNS = "home_columns"
     }
 }

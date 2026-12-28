@@ -1,16 +1,11 @@
 package com.shouji.notes.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,9 +29,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,38 +58,41 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shouji.notes.HomeSelection
 import com.shouji.notes.R
-import com.shouji.notes.HomeFilter
 import com.shouji.notes.ShoujiUiState
 import com.shouji.notes.ShoujiViewModel
 import com.shouji.notes.SnackbarMessage
 import com.shouji.notes.core.HomeCopyPresets
+import com.shouji.notes.core.HomeLayout
 import com.shouji.notes.core.Note
+import com.shouji.notes.core.NoteCalendar
 import com.shouji.notes.core.NoteFeed
 import com.shouji.notes.core.UpdateState
 import com.shouji.notes.core.titleOrPlaceholder
 import com.shouji.notes.ui.components.AmbientBackground
-import com.shouji.notes.ui.components.GlassFilterChip
 import com.shouji.notes.ui.components.GlassIconButton
 import com.shouji.notes.ui.components.GlassPillButton
 import com.shouji.notes.ui.components.GlassSheet
 import com.shouji.notes.ui.components.GlassSurface
 import com.shouji.notes.ui.components.NoteArtwork
+import com.shouji.notes.ui.components.NoteCalendarSheet
 import com.shouji.notes.ui.components.NotePaper
 import com.shouji.notes.ui.components.PressableRow
 import com.shouji.notes.ui.components.PyramidTopVeil
@@ -99,16 +100,19 @@ import com.shouji.notes.ui.components.ShoujiIcons
 import com.shouji.notes.ui.components.SnackbarHost
 import com.shouji.notes.ui.components.SolidSheetButton
 import com.shouji.notes.ui.components.TopVeilHomeHeight
+import com.shouji.notes.ui.components.WaterfallNoteCard
 import com.shouji.notes.ui.theme.ShoujiTheme
 import com.shouji.notes.ui.theme.ShoujiType
 import com.shouji.notes.ui.theme.ensureWhiteTextContrast
 import com.shouji.notes.ui.util.Formatters
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
+
+/** Height of the translucent top chrome; calendar jumps land just below it. */
+private val HomeTopInset = 74.dp
 
 @Composable
 fun HomeScreen(
@@ -118,46 +122,115 @@ fun HomeScreen(
     val colors = ShoujiTheme.colors
     val backdrop = rememberLayerBackdrop()
     val now = remember { System.currentTimeMillis() }
+    val today = remember(now) { NoteCalendar.dateOf(now) }
     val published = state.published
     val drafts = state.drafts
     val pendingUpdate = state.update
     val pendingRelease = (pendingUpdate as? UpdateState.Available)?.release
         ?: (pendingUpdate as? UpdateState.ReadyToInstall)?.release
     val updateReady = pendingUpdate is UpdateState.ReadyToInstall
+    val selection = state.selection
+    val columns = HomeLayout.sanitizeColumns(state.homeColumns)
     var showCopySheet by remember { mutableStateOf(false) }
     var showFilterMenu by remember { mutableStateOf(false) }
+    var showCalendar by remember { mutableStateOf(false) }
+    var pendingJumpDay by remember { mutableStateOf<String?>(null) }
     var filterBounds by remember { mutableStateOf<Rect?>(null) }
-    val feedListState = rememberLazyListState()
-    val filtered = remember(published, state.filter) {
-        when (state.filter) {
-            HomeFilter.ALL -> published
-            HomeFilter.FAVORITES -> published.filter { it.isFavorite }
-            HomeFilter.PHOTO -> published.filter { it.images.isNotEmpty() }
-            HomeFilter.TEXT -> published.filter { it.body.isNotBlank() }
+    val feedState = rememberLazyStaggeredGridState()
+
+    // The four selections only change order/filter of the same archive. Default and rewind
+    // are strict creation-time orders; editing a note never moves it.
+    val ordered = remember(published, selection, state.shuffleSeed) {
+        when (selection) {
+            HomeSelection.DEFAULT -> NoteFeed.newestFirst(published)
+            HomeSelection.REWIND -> NoteFeed.oldestFirst(published)
+            HomeSelection.FAVORITES -> NoteFeed.newestFirst(published).filter { it.isFavorite }
+            HomeSelection.RANDOM -> NoteFeed.shuffled(NoteFeed.newestFirst(published), state.shuffleSeed)
         }
     }
-    // Reveal the archive a page at a time; changing the filter starts a fresh first page.
-    var visibleLimit by rememberSaveable(state.filter) { mutableIntStateOf(NoteFeed.PAGE_SIZE) }
-    val monthSections = remember(filtered, visibleLimit) {
-        NoteFeed.sections(
-            notes = filtered,
-            limit = visibleLimit,
-            monthKey = Formatters::monthKey,
-            monthTitle = Formatters::monthTitle,
-        )
+    val groupedByDay = selection != HomeSelection.RANDOM
+    // Reveal the archive a page at a time; a new selection starts again from the first page.
+    var visibleLimit by rememberSaveable(selection) { mutableIntStateOf(NoteFeed.PAGE_SIZE) }
+    val daySections = remember(ordered, visibleLimit, groupedByDay) {
+        if (groupedByDay) {
+            NoteFeed.daySections(
+                notes = ordered,
+                limit = visibleLimit,
+                dayKey = Formatters::dayKey,
+                dayTitle = { Formatters.dayTitle(it, now) },
+            )
+        } else {
+            emptyList()
+        }
     }
-    val shownCount = remember(monthSections) { monthSections.sumOf { it.notes.size } }
-    val hasMore = shownCount < filtered.size
+    val shownCount = if (groupedByDay) daySections.sumOf { it.notes.size } else minOf(visibleLimit, ordered.size)
+    val hasMore = shownCount < ordered.size
     val nearFeedEnd by remember {
         derivedStateOf {
-            val info = feedListState.layoutInfo
+            val info = feedState.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
             info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
         }
     }
-    LaunchedEffect(nearFeedEnd, hasMore, state.filter, filtered.size, visibleLimit) {
+    LaunchedEffect(nearFeedEnd, hasMore, selection, ordered.size, visibleLimit) {
         if (nearFeedEnd && hasMore) {
-            visibleLimit = NoteFeed.nextLimit(visibleLimit, filtered.size)
+            visibleLimit = NoteFeed.nextLimit(visibleLimit, ordered.size)
+        }
+    }
+    // A new selection or another random roll starts reading from the top again.
+    LaunchedEffect(selection, state.shuffleSeed) {
+        pendingJumpDay = null
+        runCatching { feedState.scrollToItem(0) }
+    }
+
+    val updateVisible = pendingRelease != null
+    val draftsVisible = selection == HomeSelection.DEFAULT && drafts.isNotEmpty()
+    val feedEmpty = published.isEmpty() || ordered.isEmpty()
+    val randomHeaderVisible = selection == HomeSelection.RANDOM && !feedEmpty
+    val feedStartIndex = 1 + (if (updateVisible) 1 else 0) + (if (draftsVisible) 1 else 0) +
+        (if (randomHeaderVisible) 1 else 0)
+    val dayHeaderIndex = remember(daySections, feedStartIndex) {
+        buildMap {
+            var index = feedStartIndex
+            for (section in daySections) {
+                put(section.key, index)
+                index += 1 + section.notes.size
+            }
+        }
+    }
+    // Jump to the picked calendar day; load enough pages first if that day sits further down.
+    LaunchedEffect(pendingJumpDay, visibleLimit, selection, daySections, ordered, feedStartIndex) {
+        val dayKey = pendingJumpDay ?: return@LaunchedEffect
+        val targetIndex = if (groupedByDay) {
+            dayHeaderIndex[dayKey]
+        } else {
+            val index = ordered.indexOfFirst { Formatters.dayKey(it.createdAt) == dayKey }
+            if (index >= 0) feedStartIndex + index else null
+        }
+        if (targetIndex != null) {
+            // With index > 0 the grid already keeps the content padding above the item, so
+            // offset 0 lands the day header right under the translucent top chrome.
+            feedState.animateScrollToItem(targetIndex, 0)
+            pendingJumpDay = null
+        }
+    }
+    val pickDay: (LocalDate) -> Unit = { date ->
+        val key = date.toString()
+        val positions = ordered.withIndex().filter { Formatters.dayKey(it.value.createdAt) == key }
+        if (positions.isNotEmpty()) {
+            val required = if (groupedByDay) positions.last().index + 1 else positions.first().index + 1
+            if (visibleLimit < required) visibleLimit = required
+            pendingJumpDay = key
+        }
+        showCalendar = false
+    }
+    val calendarInitialDate = remember(showCalendar, ordered, today) {
+        val dates = ordered.map { NoteCalendar.dateOf(it.createdAt) }
+        val currentMonth = YearMonth.from(today)
+        when {
+            dates.any { YearMonth.from(it) == currentMonth } -> today
+            dates.isNotEmpty() -> dates.maxOrNull() ?: today
+            else -> today
         }
     }
 
@@ -170,93 +243,98 @@ fun HomeScreen(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = if (columns == 1) 18.dp else 12.dp),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                    LazyColumn(
-                        state = feedListState,
-                        modifier = Modifier.fillMaxSize().widthIn(max = 560.dp),
-                        contentPadding = PaddingValues(top = 74.dp, bottom = 112.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        item(key = "hero") {
-                            HomeHero(
-                                now = now,
-                                count = published.size,
-                                imageCount = published.sumOf { it.images.size },
-                                compact = published.isEmpty(),
-                                title = state.homeTitle,
-                                subtitle = state.homeSubtitle,
-                                onEditCopy = { showCopySheet = true },
+                // One staggered grid drives every column count: 1 column keeps the original
+                // full-width editorial cards, 2 and 3 columns switch to their own compact cards.
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(columns),
+                    state = feedState,
+                    modifier = Modifier.fillMaxSize().widthIn(max = 560.dp),
+                    contentPadding = PaddingValues(top = HomeTopInset, bottom = 112.dp),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        if (columns == 1) 0.dp else if (columns == 2) 12.dp else 8.dp,
+                    ),
+                    verticalItemSpacing = if (columns == 1) 16.dp else if (columns == 2) 12.dp else 10.dp,
+                ) {
+                    fullLine("hero") {
+                        HomeHero(
+                            now = now,
+                            count = published.size,
+                            imageCount = published.sumOf { it.images.size },
+                            compact = published.isEmpty(),
+                            title = state.homeTitle,
+                            subtitle = state.homeSubtitle,
+                            onEditCopy = { showCopySheet = true },
+                            onOpenCalendar = { showCalendar = true },
+                        )
+                    }
+                    if (pendingRelease != null) {
+                        fullLine("update") {
+                            UpdateBanner(
+                                versionName = pendingRelease.versionName,
+                                ready = updateReady,
+                                onClick = viewModel::openSettings,
                             )
                         }
-                        if (pendingRelease != null) {
-                            item(key = "update") {
-                                UpdateBanner(
-                                    versionName = pendingRelease.versionName,
-                                    ready = updateReady,
-                                    onClick = viewModel::openSettings,
-                                )
-                            }
+                    }
+                    if (draftsVisible) {
+                        fullLine("drafts") {
+                            DraftBanner(
+                                drafts = drafts,
+                                onClick = { viewModel.openDraft(drafts.maxByOrNull { it.updatedAt }!!.id) },
+                            )
                         }
-                        if (state.filter == HomeFilter.ALL && drafts.isNotEmpty()) {
-                            item(key = "drafts") {
-                                DraftBanner(drafts = drafts, onClick = { viewModel.openDraft(drafts.maxByOrNull { it.updatedAt }!!.id) })
-                            }
+                    }
+                    if (published.isEmpty()) {
+                        fullLine("empty") {
+                            EmptyHome(onStart = viewModel::openComposer)
                         }
-                        if (published.isEmpty()) {
-                            item(key = "empty") {
-                                EmptyHome(onStart = viewModel::openComposer)
+                    } else if (ordered.isEmpty()) {
+                        fullLine("selection-empty") {
+                            SelectionEmpty(selection = selection)
+                        }
+                    } else {
+                        if (selection == HomeSelection.RANDOM) {
+                            fullLine("random-header") {
+                                RandomFeedHeader(count = ordered.size, onReshuffle = viewModel::reshuffle)
                             }
-                        } else if (filtered.isEmpty()) {
-                            item(key = "filter-empty") {
-                                FilterEmpty(filter = state.filter)
+                            items(ordered.take(visibleLimit), key = { it.id }) { note ->
+                                FeedNote(note = note, columns = columns, onClick = { viewModel.openDetail(note.id) })
                             }
                         } else {
-                            monthSections.forEach { section ->
-                                item(key = "month-${section.key}") {
-                                    MonthHeader(title = section.title, count = section.total)
-                                }
-                                items(section.notes, key = { it.id }) { note ->
-                                    HomeNoteCard(note = note, onClick = { viewModel.openDetail(note.id) })
-                                }
-                            }
-                            if (hasMore) {
-                                item(key = "load-more") {
-                                    LoadMoreFooter(
-                                        shown = shownCount,
-                                        total = filtered.size,
-                                        backdrop = backdrop,
-                                        onLoadMore = { visibleLimit = NoteFeed.nextLimit(visibleLimit, filtered.size) },
+                            daySections.forEach { section ->
+                                fullLine("day-${section.key}") {
+                                    DayHeader(
+                                        title = section.title,
+                                        count = section.total,
+                                        isToday = section.key == today.toString(),
+                                        onOpenCalendar = { showCalendar = true },
                                     )
                                 }
-                            } else {
-                                item(key = "closing") {
-                                    Column(
-                                        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        Text(
-                                            text = "愿每一个普通的日子，都有迹可循。",
-                                            style = TextStyleItalic,
-                                            color = colors.inkFaint,
-                                            textAlign = TextAlign.Center,
-                                        )
-                                        if (filtered.size > NoteFeed.PAGE_SIZE) {
-                                            Spacer(Modifier.height(6.dp))
-                                            Text(
-                                                text = "已按月份归档 ${filtered.size} 篇",
-                                                style = ShoujiType.caption.copy(fontSize = 11.sp),
-                                                color = colors.inkFaint,
-                                                textAlign = TextAlign.Center,
-                                            )
-                                        }
-                                    }
+                                items(section.notes, key = { it.id }) { note ->
+                                    FeedNote(note = note, columns = columns, onClick = { viewModel.openDetail(note.id) })
                                 }
+                            }
+                        }
+                        if (hasMore) {
+                            fullLine("load-more") {
+                                LoadMoreFooter(
+                                    shown = shownCount,
+                                    total = ordered.size,
+                                    backdrop = backdrop,
+                                    onLoadMore = { visibleLimit = NoteFeed.nextLimit(visibleLimit, ordered.size) },
+                                )
+                            }
+                        } else {
+                            fullLine("closing") {
+                                ClosingFooter(count = shownCount, byDay = groupedByDay)
                             }
                         }
                     }
                 }
+            }
         }
 
         PyramidTopVeil(
@@ -300,11 +378,11 @@ fun HomeScreen(
         filterBounds?.let { anchor ->
             FilterCapsuleMenu(
                 visible = showFilterMenu,
-                selected = state.filter,
+                selected = selection,
                 backdrop = backdrop,
                 anchor = anchor,
                 onSelect = {
-                    viewModel.setFilter(it)
+                    viewModel.setSelection(it)
                     showFilterMenu = false
                 },
                 onDismiss = { showFilterMenu = false },
@@ -324,6 +402,38 @@ fun HomeScreen(
             onDismiss = { showCopySheet = false },
         )
     }
+    if (showCalendar) {
+        NoteCalendarSheet(
+            backdrop = backdrop,
+            notes = ordered,
+            initialDate = calendarInitialDate,
+            today = today,
+            onPick = pickDay,
+            onDismiss = { showCalendar = false },
+        )
+    }
+}
+
+/** Emits a full-width row inside the staggered grid (hero, banners, day headers, footers). */
+private fun LazyStaggeredGridScope.fullLine(key: String, content: @Composable () -> Unit) {
+    item(key = key, span = StaggeredGridItemSpan.FullLine) { content() }
+}
+
+/** One note card: original full card in one column, tailored compact cards in two or three. */
+@Composable
+private fun FeedNote(note: Note, columns: Int, onClick: () -> Unit) {
+    if (columns == 1) {
+        HomeNoteCard(note = note, onClick = onClick)
+    } else {
+        WaterfallNoteCard(note = note, columns = columns, onClick = onClick, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+private fun selectionIcon(selection: HomeSelection): ImageVector = when (selection) {
+    HomeSelection.RANDOM -> ShoujiIcons.Shuffle
+    HomeSelection.REWIND -> ShoujiIcons.Rewind
+    HomeSelection.FAVORITES -> ShoujiIcons.Heart
+    HomeSelection.DEFAULT -> ShoujiIcons.Stack
 }
 
 private val TextStyleItalic = ShoujiType.italic.copy(fontSize = 13.sp, lineHeight = 20.sp)
@@ -340,11 +450,11 @@ private fun HomeTopChrome(
     modifier: Modifier = Modifier,
 ) {
     val colors = ShoujiTheme.colors
-    val selectedFilter = state.filter
-    val filterSelected = selectedFilter != HomeFilter.ALL
+    val selected = state.selection
+    val active = selected != HomeSelection.DEFAULT
     val chevronRotation by animateFloatAsState(
         targetValue = if (filterOpen) 180f else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 520f),
         label = "filterChevron",
     )
     Row(
@@ -377,31 +487,34 @@ private fun HomeTopChrome(
             GlassSurface(
                 backdrop = backdrop,
                 shape = CircleShape,
-                tint = if (filterSelected) colors.accent.ensureWhiteTextContrast().copy(alpha = 0.94f) else null,
+                tint = if (active) colors.accent.ensureWhiteTextContrast().copy(alpha = 0.94f) else null,
                 strong = true,
                 interactive = true,
                 onClick = onOpenFilter,
-                onClickLabel = "筛选：${selectedFilter.label}",
+                onClickLabel = "选择排列：${selected.label}",
                 // Same 44dp height as every other capsule in the top row.
                 modifier = Modifier.height(44.dp).onGloballyPositioned { onFilterBounds(it.boundsInRoot()) },
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!filterSelected) {
-                        Box(Modifier.size(6.dp).background(colors.accent, CircleShape))
-                        Spacer(Modifier.width(6.dp))
-                    }
+                    Icon(
+                        imageVector = selectionIcon(selected),
+                        contentDescription = null,
+                        tint = if (active) colors.onAccent else colors.accent,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        text = selectedFilter.label,
+                        text = selected.label,
                         style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
-                        color = if (filterSelected) colors.onAccent else colors.glassInk,
+                        color = if (active) colors.onAccent else colors.glassInk,
                         maxLines = 1,
                     )
                     Spacer(Modifier.width(3.dp))
                     Icon(
                         imageVector = ShoujiIcons.ChevronDown,
                         contentDescription = null,
-                        tint = if (filterSelected) colors.onAccent else colors.glassInkSoft,
+                        tint = if (active) colors.onAccent else colors.glassInkSoft,
                         modifier = Modifier.size(15.dp).graphicsLayer { rotationZ = chevronRotation },
                     )
                 }
@@ -431,10 +544,10 @@ private fun HomeTopChrome(
 @Composable
 private fun FilterCapsuleMenu(
     visible: Boolean,
-    selected: HomeFilter,
+    selected: HomeSelection,
     backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
     anchor: Rect,
-    onSelect: (HomeFilter) -> Unit,
+    onSelect: (HomeSelection) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = ShoujiTheme.colors
@@ -445,55 +558,79 @@ private fun FilterCapsuleMenu(
     val gapPx = with(density) { 8.dp.toPx() }
     val itemHeight = 44.dp
     val itemHeightPx = with(density) { itemHeight.toPx() }
-    val minMenuWidthPx = with(density) { 104.dp.toPx() }
-    val menuWidthPx = maxOf(anchor.width, minMenuWidthPx).coerceAtMost(screenWidthPx - marginPx * 2)
-    val menuX = (anchor.center.x - menuWidthPx / 2f).coerceIn(marginPx, screenWidthPx - marginPx - menuWidthPx)
+    // Exactly the width of the capsule that was tapped: no minimum width, only the screen clamps it.
+    val menuWidthPx = anchor.width.coerceAtMost((screenWidthPx - marginPx * 2).coerceAtLeast(1f))
+    val maxX = (screenWidthPx - marginPx - menuWidthPx).coerceAtLeast(marginPx)
+    val menuX = (anchor.center.x - menuWidthPx / 2f).coerceIn(marginPx, maxX)
     val menuY = anchor.bottom + with(density) { 4.dp.toPx() }
-    val items = HomeFilter.entries
+    val items = HomeSelection.entries
     val scrimColor = colors.scrim.copy(alpha = if (colors.isDark) 0.34f else 0.20f)
 
+    val progress = remember { Animatable(0f) }
+    var rendered by remember { mutableStateOf(visible) }
+    // One interruptible Animatable drives both directions: rapid taps never swallow the
+    // opening motion, and closing plays the same cascade in reverse instead of snapping.
+    LaunchedEffect(visible) {
+        if (visible) {
+            rendered = true
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.82f,
+                    stiffness = 420f,
+                    visibilityThreshold = 0.001f,
+                ),
+            )
+        } else if (rendered) {
+            progress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+            )
+            rendered = false
+        }
+    }
     BackHandler(enabled = visible, onBack = onDismiss)
-
-    // Anywhere outside the capsules closes the little menu.
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(160)),
-        exit = fadeOut(tween(140)),
-        modifier = Modifier.fillMaxSize(),
-    ) {
+    if (rendered) {
+        // Anywhere outside the capsules closes the little menu. During the closing animation
+        // the dismiss layer is removed entirely (not merely disabled) so a quick re-tap always
+        // reaches the trigger underneath instead of being swallowed by an invisible scrim.
+        val scrimSource = remember { MutableInteractionSource() }
         Box(
             Modifier
                 .fillMaxSize()
+                .graphicsLayer { alpha = progress.value }
                 .background(scrimColor)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
+                .then(
+                    if (visible) {
+                        Modifier.clickable(
+                            interactionSource = scrimSource,
+                            indication = null,
+                            onClick = onDismiss,
+                        )
+                    } else {
+                        Modifier
+                    },
                 ),
         )
-    }
-
-    Box(
-        Modifier
-            .offset { IntOffset(menuX.roundToInt(), menuY.roundToInt()) }
-            .width(with(density) { menuWidthPx.toDp() }),
-    ) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = EnterTransition.None,
-            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.86f, transformOrigin = TransformOrigin(0.5f, 0f)),
+        Box(
+            Modifier
+                .offset { IntOffset(menuX.roundToInt(), menuY.roundToInt()) }
+                .width(with(density) { menuWidthPx.toDp() }),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items.forEachIndexed { index, filter ->
+                items.forEachIndexed { index, option ->
                     FilterMenuCapsule(
-                        filter = filter,
-                        selected = filter == selected,
+                        option = option,
+                        selected = option == selected,
                         index = index,
+                        count = items.size,
                         itemHeight = itemHeight,
-                        // Every capsule starts at the pill's centre and springs down into place.
+                        // Every capsule starts at the trigger's centre and springs down into place.
                         originOffsetPx = -(anchor.height / 2f + gapPx + itemHeightPx / 2f + index * (itemHeightPx + gapPx)),
+                        progress = { progress.value },
+                        interactive = visible,
                         backdrop = backdrop,
-                        onClick = { onSelect(filter) },
+                        onClick = { onSelect(option) },
                     )
                 }
             }
@@ -503,44 +640,33 @@ private fun FilterCapsuleMenu(
 
 @Composable
 private fun FilterMenuCapsule(
-    filter: HomeFilter,
+    option: HomeSelection,
     selected: Boolean,
     index: Int,
+    count: Int,
     itemHeight: androidx.compose.ui.unit.Dp,
     originOffsetPx: Float,
+    progress: () -> Float,
+    interactive: Boolean,
     backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
     onClick: () -> Unit,
 ) {
     val colors = ShoujiTheme.colors
-    val progress = remember { Animatable(0f) }
-    val scale = remember { Animatable(0.45f) }
-    LaunchedEffect(Unit) {
-        delay(index * 45L)
-        coroutineScope {
-            launch {
-                progress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.42f, stiffness = 260f),
-                )
-            }
-            launch {
-                scale.animateTo(
-                    targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.36f, stiffness = 380f),
-                )
-            }
-        }
-    }
     val tint = if (selected) colors.accent.ensureWhiteTextContrast().copy(alpha = 0.94f) else null
+    // A single master progress produces the staggered cascade in both directions.
+    val stagger = 0.11f
+    val span = 1f + (count - 1) * stagger
     Box(
         Modifier
             .fillMaxWidth()
             .height(itemHeight)
             .graphicsLayer {
-                translationY = originOffsetPx * (1f - progress.value)
-                scaleX = scale.value
-                scaleY = scale.value
-                alpha = progress.value.coerceIn(0f, 1f)
+                val local = (progress() * span - index * stagger).coerceIn(0f, 1f)
+                translationY = originOffsetPx * (1f - local)
+                val scale = 0.60f + 0.40f * local
+                scaleX = scale
+                scaleY = scale
+                alpha = local
             },
     ) {
         GlassSurface(
@@ -548,24 +674,146 @@ private fun FilterMenuCapsule(
             shape = CircleShape,
             tint = tint,
             strong = true,
-            interactive = true,
-            onClick = onClick,
-            onClickLabel = "筛选：${filter.label}",
+            interactive = interactive,
+            onClick = if (interactive) onClick else null,
+            onClickLabel = "${option.label}：${option.caption}",
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                if (selected) {
-                    Icon(ShoujiIcons.Check, null, tint = colors.onAccent, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(5.dp))
-                }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = selectionIcon(option),
+                    contentDescription = null,
+                    tint = if (selected) colors.onAccent else colors.glassInk,
+                    modifier = Modifier.size(15.dp),
+                )
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = filter.label,
+                    text = option.label,
                     style = ShoujiType.label.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
                     color = if (selected) colors.onAccent else colors.glassInk,
                     maxLines = 1,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun RandomFeedHeader(count: Int, onReshuffle: () -> Unit) {
+    val colors = ShoujiTheme.colors
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp, start = 2.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(30.dp).clip(CircleShape).background(colors.accent.copy(alpha = if (colors.isDark) 0.24f else 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(ShoujiIcons.Shuffle, null, tint = colors.accent, modifier = Modifier.size(15.dp))
+        }
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            Text("随机翻一翻", style = ShoujiType.sectionTitle.copy(fontSize = 20.sp), color = colors.ink)
+            Text("打乱了顺序 · 共 $count 篇", style = ShoujiType.caption, color = colors.inkFaint)
+        }
+        Spacer(Modifier.width(8.dp))
+        val source = remember { MutableInteractionSource() }
+        Row(
+            Modifier
+                .clip(CircleShape)
+                .background(colors.accent.copy(alpha = if (colors.isDark) 0.24f else 0.12f))
+                .clickable(
+                    interactionSource = source,
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = "换一批随机顺序",
+                    onClick = onReshuffle,
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(ShoujiIcons.Refresh, null, tint = colors.accent, modifier = Modifier.size(13.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("换一批", style = ShoujiType.caption.copy(fontWeight = FontWeight.SemiBold), color = colors.accent, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun DayHeader(title: String, count: Int, isToday: Boolean, onOpenCalendar: () -> Unit) {
+    val colors = ShoujiTheme.colors
+    val source = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = "打开日历，选择日期",
+                onClick = onOpenCalendar,
+            )
+            .padding(top = 10.dp, bottom = 8.dp, start = 2.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (isToday) {
+            Box(Modifier.size(7.dp).background(colors.accent, CircleShape))
+            Spacer(Modifier.width(7.dp))
+        }
+        Text(
+            text = title,
+            style = ShoujiType.sectionTitle.copy(fontSize = 20.sp),
+            color = colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (isToday) {
+            Spacer(Modifier.width(6.dp))
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .background(colors.accent.copy(alpha = if (colors.isDark) 0.24f else 0.12f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            ) {
+                Text("今天", style = ShoujiType.caption.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold), color = colors.accent, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.width(9.dp))
+        Box(Modifier.width(22.dp).height(1.dp).background(colors.inkFaint.copy(alpha = 0.45f)))
+        Spacer(Modifier.weight(1f))
+        Text("$count 篇", style = ShoujiType.caption, color = colors.inkFaint, maxLines = 1)
+        Spacer(Modifier.width(7.dp))
+        Icon(ShoujiIcons.Calendar, null, tint = colors.inkFaint, modifier = Modifier.size(15.dp))
+    }
+}
+
+@Composable
+private fun ClosingFooter(count: Int, byDay: Boolean) {
+    val colors = ShoujiTheme.colors
+    Column(
+        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "愿每一个普通的日子，都有迹可循。",
+            style = TextStyleItalic,
+            color = colors.inkFaint,
+            textAlign = TextAlign.Center,
+        )
+        if (count > NoteFeed.PAGE_SIZE) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (byDay) "已按日期归档 $count 篇" else "已经随机翻完 $count 篇",
+                style = ShoujiType.caption.copy(fontSize = 11.sp),
+                color = colors.inkFaint,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -583,7 +831,7 @@ private fun LoadMoreFooter(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "已显示 $shown / $total 篇 · 按月份归档",
+            text = "已显示 $shown / $total 篇 · 按日期归档",
             style = ShoujiType.caption,
             color = colors.inkFaint,
             textAlign = TextAlign.Center,
@@ -610,6 +858,7 @@ private fun HomeHero(
     title: String,
     subtitle: String,
     onEditCopy: () -> Unit,
+    onOpenCalendar: () -> Unit,
 ) {
     val colors = ShoujiTheme.colors
     Box(Modifier.fillMaxWidth().padding(top = if (compact) 0.dp else 6.dp, bottom = 2.dp)) {
@@ -617,11 +866,32 @@ private fun HomeHero(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(20.dp).height(1.5.dp).background(colors.accent, CircleShape))
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    text = Formatters.dateLong(now),
-                    style = ShoujiType.micro.copy(fontSize = 10.sp, letterSpacing = 1.0.sp),
-                    color = colors.inkSoft,
-                )
+                val dateSource = remember { MutableInteractionSource() }
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(colors.card.copy(alpha = if (colors.isDark) 0.66f else 0.72f))
+                        .clickable(
+                            interactionSource = dateSource,
+                            indication = null,
+                            role = Role.Button,
+                            onClickLabel = "打开日历",
+                            onClick = onOpenCalendar,
+                        )
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(ShoujiIcons.Calendar, null, tint = colors.inkSoft, modifier = Modifier.size(11.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = Formatters.datePill(now),
+                        style = ShoujiType.caption.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Medium),
+                        color = colors.inkSoft,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Icon(ShoujiIcons.ChevronRight, null, tint = colors.inkFaint, modifier = Modifier.size(11.dp))
+                }
                 Spacer(Modifier.weight(1f))
                 val copySource = remember { MutableInteractionSource() }
                 Row(
@@ -679,6 +949,29 @@ private fun HomeHero(
     }
 }
 
+@Composable
+private fun SelectionEmpty(selection: HomeSelection) {
+    val colors = ShoujiTheme.colors
+    val (title, caption, icon) = when (selection) {
+        HomeSelection.FAVORITES -> Triple("还没有收藏的手记", "在手记里点亮小红心，\n喜欢的片刻就会留在这里。", ShoujiIcons.Heart)
+        HomeSelection.RANDOM, HomeSelection.REWIND, HomeSelection.DEFAULT -> Triple("这里还空着", "写下第一篇手记吧。", ShoujiIcons.Bookmark)
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(66.dp).clip(CircleShape).background(colors.card.copy(alpha = 0.72f)).border(1.dp, colors.hairline, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, tint = colors.accent.copy(alpha = 0.85f), modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(title, style = ShoujiType.sectionTitle.copy(fontSize = 20.sp), color = colors.ink)
+        Spacer(Modifier.height(8.dp))
+        Text(caption, style = ShoujiType.bodySmall, color = colors.inkSoft, textAlign = TextAlign.Center)
+    }
+}
 @Composable
 private fun HomeCopySheet(
     backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
@@ -927,20 +1220,6 @@ private fun UpdateBanner(versionName: String, ready: Boolean, onClick: () -> Uni
     }
 }
 
-@Composable
-private fun MonthHeader(title: String, count: Int) {
-    val colors = ShoujiTheme.colors
-    Row(
-        Modifier.fillMaxWidth().padding(top = 6.dp, start = 2.dp, end = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = ShoujiType.sectionTitle.copy(fontSize = 20.sp), color = colors.ink)
-        Spacer(Modifier.width(9.dp))
-        Box(Modifier.width(22.dp).height(1.dp).background(colors.inkFaint.copy(alpha = 0.45f)))
-        Spacer(Modifier.weight(1f))
-        Text("$count 篇", style = ShoujiType.caption, color = colors.inkFaint)
-    }
-}
 
 @Composable
 private fun HomeNoteCard(note: Note, onClick: () -> Unit) {
@@ -1077,31 +1356,6 @@ private fun EmptyIllustration() {
     }
 }
 
-@Composable
-private fun FilterEmpty(filter: HomeFilter) {
-    val colors = ShoujiTheme.colors
-    val (title, caption, icon) = when (filter) {
-            HomeFilter.FAVORITES -> Triple("还没有收藏的手记", "在 Marble 里点亮小红心，\n喜欢的片刻就会留在这里。", ShoujiIcons.Heart)
-        HomeFilter.PHOTO -> Triple("还没有带照片的手记", "把一张照片放进来，\n让画面替你说话。", ShoujiIcons.Image)
-        HomeFilter.TEXT -> Triple("还没有纯文字手记", "不配图也可以，\n随手写下此刻的心情。", ShoujiIcons.Pencil)
-        HomeFilter.ALL -> Triple("这里还空着", "写下第一篇手记吧。", ShoujiIcons.Bookmark)
-    }
-    Column(
-        Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier.size(66.dp).clip(CircleShape).background(colors.card.copy(alpha = 0.72f)).border(1.dp, colors.hairline, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, null, tint = colors.accent.copy(alpha = 0.85f), modifier = Modifier.size(28.dp))
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(title, style = ShoujiType.sectionTitle.copy(fontSize = 20.sp), color = colors.ink)
-        Spacer(Modifier.height(8.dp))
-        Text(caption, style = ShoujiType.bodySmall, color = colors.inkSoft, textAlign = TextAlign.Center)
-    }
-}
 
 @Composable
 internal fun SnackbarMessageHost(

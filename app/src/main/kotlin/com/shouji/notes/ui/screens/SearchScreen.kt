@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.shouji.notes.ShoujiUiState
 import com.shouji.notes.ShoujiViewModel
 import com.shouji.notes.core.Note
+import com.shouji.notes.core.NoteFeed
 import com.shouji.notes.core.titleOrPlaceholder
 import com.shouji.notes.ui.components.AmbientBackground
 import com.shouji.notes.ui.components.GlassPillButton
@@ -75,7 +76,8 @@ fun SearchScreen(
     val colors = ShoujiTheme.colors
     val backdrop = rememberLayerBackdrop()
     var query by remember { mutableStateOf("") }
-    val notes = state.published
+    // Search follows the same creation-time order as the archive, never edit time.
+    val notes = remember(state.notes) { NoteFeed.newestFirst(state.published) }
     val normalized = query.trim()
     val results = remember(notes, normalized) {
         if (normalized.isBlank()) emptyList() else notes.filter { note ->

@@ -48,6 +48,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -63,6 +66,7 @@ import com.shouji.notes.ShoujiViewModel
 import com.shouji.notes.LocalModelUiState
 import com.shouji.notes.TitleAssistUiState
 import com.shouji.notes.core.CloudBalance
+import com.shouji.notes.core.HomeLayout
 import com.shouji.notes.core.TitleAssist
 import com.shouji.notes.core.TitleEngineMode
 import com.shouji.notes.core.TitleReasoning
@@ -152,6 +156,7 @@ fun SettingsScreen(
                         }
                     }
                     item { AppearanceCard(mode = state.themeMode, onMode = viewModel::setThemeMode) }
+                    item { HomeLayoutCard(columns = state.homeColumns, onColumns = viewModel::setHomeColumns) }
                     item {
                         TitleAssistantCard(
                             assist = state.titleAssist,
@@ -369,6 +374,84 @@ private fun AppearanceCard(mode: ThemeMode, onMode: (ThemeMode) -> Unit) {
             style = ShoujiType.caption.copy(lineHeight = 18.sp),
             color = colors.inkFaint,
         )
+    }
+}
+
+@Composable
+private fun HomeLayoutCard(columns: Int, onColumns: (Int) -> Unit) {
+    val colors = ShoujiTheme.colors
+    SettingsCard {
+        SectionEyebrow(ShoujiIcons.Grid, "首页瀑布流")
+        Spacer(Modifier.height(15.dp))
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            for (option in HomeLayout.MIN_COLUMNS..HomeLayout.MAX_COLUMNS) {
+                val selected = option == columns
+                val source = remember { MutableInteractionSource() }
+                val selectedFill = if (colors.isDark) colors.accent else colors.accent.ensureWhiteTextContrast()
+                val selectedInk = if (colors.isDark) Color(0xFF2A1B16) else colors.onAccent
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (selected) selectedFill else colors.cardSoft)
+                        .clickable(
+                            interactionSource = source,
+                            indication = null,
+                            role = Role.Button,
+                            onClickLabel = "$option 列瀑布流",
+                        ) { onColumns(option) }
+                        .semantics { this.selected = selected }
+                        .padding(vertical = 12.dp, horizontal = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ColumnPreview(
+                        columns = option,
+                        tint = if (selected) selectedInk else colors.inkSoft,
+                        modifier = Modifier.width(34.dp).height(28.dp),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "$option 列",
+                        style = ShoujiType.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (selected) selectedInk else colors.ink,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(11.dp))
+        Text(
+            text = when (columns) {
+                2 -> "两列 · 错落瀑布流：照片做主，最多三行标题与三行摘录；纯文字卡片收成短札。"
+                3 -> "三列 · 封面速览：方形封面、两行短标题与时间，适合快速翻看。"
+                else -> "一列 · 整张纸片完整展开：保留杂志式的标题、正文与照片，一路向下读。"
+            },
+            style = ShoujiType.caption.copy(lineHeight = 18.sp),
+            color = colors.inkFaint,
+        )
+    }
+}
+
+@Composable
+private fun ColumnPreview(columns: Int, tint: Color, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        repeat(columns) { column ->
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val heights = when (columns) {
+                    1 -> listOf(0.52f, 0.34f)
+                    2 -> if (column == 0) listOf(0.42f, 0.46f) else listOf(0.56f, 0.28f)
+                    else -> listOf(0.36f, 0.26f, 0.18f)
+                }
+                heights.forEach { fraction ->
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(fraction)
+                            .clip(RoundedCornerShape(2.5.dp))
+                            .background(tint.copy(alpha = 0.72f)),
+                    )
+                }
+            }
+        }
     }
 }
 

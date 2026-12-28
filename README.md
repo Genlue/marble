@@ -3,7 +3,7 @@
 > Marble（原「手记」）是一款纯本地、端侧智能、以 [GlassUI](https://github.com/Genlue/GlassUI) 安卓端液态玻璃为视觉核心的手记 App。  
 > 照片 + 随手写几句，Marble 替你拟题、读懂情绪、取色并选好版式。
 
-仓库：<https://github.com/Genlue/marble> · 发布页：[Release v1.3.0](https://github.com/Genlue/marble/releases/tag/v1.3.0)
+仓库：<https://github.com/Genlue/marble> · 发布页：[Release v1.3.1](https://github.com/Genlue/marble/releases/tag/v1.3.1)
 
 <p>
   <img src="docs/screenshots/01_home.png" width="30%" alt="首页">
@@ -14,24 +14,33 @@
 | 项目 | 值 |
 | --- | --- |
 | 应用名 / 包名 | **Marble**（原「手记」）/ `com.shouji.notes`（debug 为 `com.shouji.notes.debug`；包名保持不变，可直接覆盖升级） |
-| 版本 | v1.3.0（versionCode 5） |
+| 版本 | v1.3.1（versionCode 6） |
 | 编译 / 目标 SDK | Android 17：compileSdk **37.2**，targetSdk **37** |
 | 最低系统 | Android 13（API 33，GlassUI 模糊管线要求的底线） |
 | 实测环境 | MuMu 6.8.23.0，**Android 15 / API 35**（主手工测试）；Google Android Emulator 37.4.5，**Android 17.2 / API 37**（release 复核），均 1080 × 1920 |
-| 安装包 | [**marble-v1.3.0.apk**](https://github.com/Genlue/marble/releases/download/v1.3.0/marble-v1.3.0.apk)（release，R8 + 资源压缩，含 arm64-v8a / x86_64 原生库，约 17 MB）；本地构建产物同时放到 `dist/marble-v1.3.0.apk` |
-| 源码 | 本仓库 `main` 分支（tag `v1.3.0`）；Release 页面的 **Source code (zip)** 为 GitHub 自动生成，已包含 `glassui-maven/`、内嵌的 llama.cpp 源码、图标脚本与文档 |
-| 校验值 | [`SHA256SUMS.txt`](https://github.com/Genlue/marble/releases/download/v1.3.0/SHA256SUMS.txt)（APK / 示例备份） |
-| 示例备份 | [`marble-demo-backup.zip`](https://github.com/Genlue/marble/releases/download/v1.3.0/marble-demo-backup.zip)（4 篇 · 4 种版式 · 5 张照片；仓库内也有 [`samples/marble-demo-backup.zip`](samples/marble-demo-backup.zip)） |
+| 安装包 | [**marble-v1.3.1.apk**](https://github.com/Genlue/marble/releases/download/v1.3.1/marble-v1.3.1.apk)（release，R8 + 资源压缩，含 arm64-v8a / x86_64 原生库，约 18 MB）；本地构建产物同时放到 `dist/marble-v1.3.1.apk` |
+| 源码 | 本仓库 `main` 分支（tag `v1.3.1`）；Release 页面的 **Source code (zip)** 为 GitHub 自动生成，已包含 `glassui-maven/`、内嵌的 llama.cpp 源码、图标脚本与文档 |
+| 校验值 | [`SHA256SUMS.txt`](https://github.com/Genlue/marble/releases/download/v1.3.1/SHA256SUMS.txt)（APK / 示例备份） |
+| 示例备份 | [`marble-demo-backup.zip`](https://github.com/Genlue/marble/releases/download/v1.3.1/marble-demo-backup.zip)（4 篇 · 4 种版式 · 5 张照片；仓库内也有 [`samples/marble-demo-backup.zip`](samples/marble-demo-backup.zip)） |
 
 > **关于 Android 17**：应用使用 Android 17 的 SDK（API 37.2）编译、targetSdk 37。**MuMu 模拟器目前没有 Android 17 环境**——本机 MuMu 6.8.23.0 的两个实例均为 Android 15.0；`MuMuManager.exe upgrade --vmindex 0 --android_version 17` 返回 `unsupported upgrade target Android version: 17`（errcode 60018），官网也仍以 Android 15 为最新镜像。因此除 MuMu Android 15 全套手工测试外，另安装了官方 **Android 17.2（API 37.2）Google APIs x86_64 系统镜像**，在 Android Emulator 上安装同一份 release APK 复核：冷启动、首页、滚动时金字塔模糊与玻璃胶囊、详情、更多/筛选玻璃面板、系统文件选择器导入示例备份（4 篇 / 5 张照片）、定位权限弹窗、杀进程重启后数据保留均通过（截图见 [Android 17.2 复核截图](docs/screenshots/android17/README.md)）。定位地名解析在 API 37 模拟器上因 GNSS 注入未取得 fix，仍以 MuMu Android 15 的实测为准。
 
 ### 2026-12-27 v1.3.0：更名 Marble · 新图标 · 仓库迁移
 
 - **应用名改为 Marble**：启动页、首页品牌胶囊、关于卡片、分享与定位权限文案、版式上的署名、通知栏应用名都换成 Marble；应用包名仍是 `com.shouji.notes`（debug 仍是 `com.shouji.notes.debug`），所以可以直接覆盖升级并保留全部手记、照片、设置与已下载的本地模型。代码包名、资源名与原生库名保留历史前缀，不影响使用。
-- **新图标**：使用提供的 1254×1254 玻璃弹珠罐插画，裁切为以罐口、弹珠与星星吊牌为中心的 1004×1004 方形（去掉多余的上 / 左 / 右留白）；用重写后的 `tools/make_icons.py` 生成圆角主图标、圆形图标、自适应图标前景（108dp 满版，圆形 / 圆角方形遮罩下罐口和弹珠都在安全区）、Android 13+ 单色主题图标（罐子 + 弹珠镂空）、应用内品牌图 `ic_app_mark.png`，自适应背景色取插画里的 `#FDE9A8`。预览见 [`design/icon-preview.png`](design/icon-preview.png)。
+- **新图标**：使用提供的 1254×1254 玻璃弹珠罐插画，裁切为以罐口、弹珠与星星吊牌为中心的 1004×1004 方形（去掉多余的上 / 左 / 右留白）；用重写后的 `tools/make_icons.py` 生成圆角主图标、圆形图标、自适应图标前景（108dp 图层中把完整裁切图居中缩放到 72dp 可见视口，与软件内小图标同构图；最初版本为 108dp 满版，桌面图标会因此被裁切放大，已在 2026-12-28 修正）、Android 13+ 单色主题图标（罐子 + 弹珠镂空）、应用内品牌图 `ic_app_mark.png`，自适应背景色取插画里的 `#FDE9A8`。预览见 [`design/icon-preview.png`](design/icon-preview.png)。
 - **仓库迁移**：GitHub 仓库从 `Genlue/shouji` 改名为 `Genlue/marble`；应用内更新（`UpdateManager` 的 `LATEST_RELEASE_API` / `RELEASES_PAGE`）、User-Agent、APK 缓存文件名、CI 产物（`marble-v<version>.apk`、`marble-demo-backup.zip`、`SHA256SUMS.txt`）、示例备份文件名与全部文档链接一并更新。
 - **备份命名**：新导出的默认文件名改为 `Marble-备份-日期-时间.marble.zip`；备份内部格式（`shouji-backup` v1）保持不变，旧的 `.shouji.zip` 备份仍可正常导入。
 - **验证**：`testDebugUnitTest` 44 / 44 通过；`assembleDebug` / `assembleRelease` 构建成功。按你的要求，本轮改名、图标与仓库迁移**没有再到 MuMu 模拟器上复测**；上一轮的模拟器实测记录见 [测试报告第 8 节](docs/TEST_REPORT.md)。
+
+### 2026-12-28 图标 · 创建时间排序 · 日历 · 选择胶囊与多列瀑布流（随 v1.3.1 发布）
+
+- **桌面图标不再放大**：自适应图标前景此前把裁切图铺满 108dp 图层，启动器只显示中间 72dp 可见视口，桌面图标因此看起来比软件内标识大一圈（画面被放大 1.5 倍）。`tools/make_icons.py` 现在把完整裁切图等比缩放到 108dp 画布正中的 72dp 视口，重新生成 mdpi→xxxhdpi 的前景与预览图；桌面图标与首页 / 启动页 / 关于页 Marble 左侧的小图标构图一致，圆角、圆形与单色主题图标仍按原规则生成。MuMu 桌面已复测。
+- **严格按创建时间排序**：`NoteFeed.newestFirst / oldestFirst` 成为唯一的归档顺序（`createdAt` 优先，只有同毫秒才用 id 稳定打破平局），修改时间、草稿 / 收藏状态不再参与排序。本地读取、保存、导入备份、搜索与首页共用同一套顺序：改标题、改版式、收藏、存草稿都不会移动手记；「倒带」严格按创建时间从最旧到最新。
+- **日期归档与日历**：首页由「按月归档」改为「按日归档」，每天一个日期标题（带篇数、今天标记，点标题也能打开日历）。日历面板按月展示，可前后翻月，「今天」一键回到本月；有手记的日期带圆点与篇数，点选后自动加载足够分页并滚动到那一天，落点停在顶部胶囊下方。之后上下滑会连续穿过相邻日期的分区，不会被困在单日。收藏模式下日历只标记收藏的日期；随机模式下选中日期会跳到这次洗牌里第一篇属于那天的手记。
+- **顶部「全部」→「选择」胶囊**：可选项改为 **随机 / 倒带 / 收藏 / 默认**（默认 = 原来的全部，最新创建在前；随机带「换一批」重新洗牌；倒带 = 最旧到最新；收藏 = 只看红心）。菜单宽度直接取触发胶囊的宽度（没有最小宽度），四个胶囊与触发胶囊等宽；展开与收起共用一个可中断的 `Animatable` 主进度，逐项错峰落位 / 收回，弹簧收敛更柔和；收起期间不再挂载点击遮罩，快速连点不会吞掉下一次展开动画。
+- **1 / 2 / 3 列瀑布流**：设置新增「首页瀑布流」，可选 1、2、3 列并持久化（`home_columns`）。一列保持原来的整张纸片式排版（标题、正文、照片完整展示）；两列是错落瀑布流（照片做主，最多 3 行标题 + 3 行摘录，纯文字卡片收成短札）；三列是封面速览（方形封面 + 2 行短标题 + 时间 + 小徽标）。日期标题、草稿 / 更新横幅与页脚始终通栏。
+- **验证**：`testDebugUnitTest` 49 / 49 通过（`NoteFeedTest` 2 → 7：创建时间排序、随机洗牌可复现、按日归档、日历月网格、列数夹取）；debug / release 构建成功；MuMu Android 15（API 35，1080×1920）实测：桌面图标、1/2/3 列切换与重启持久化、随机 / 倒带 / 收藏 / 默认四种选择、日历翻月与跳转到第 2 页之后的日期（1 列 / 3 列 / 随机模式）、相邻日期连续滑动、展开 / 收起 / 快速连点动画。证据见 `reference/fix-20261228/`（本地验收材料，未入库）。
 
 ### 2026-12-27 标题助手轮（随 v1.3.0 发布）：本地 VisionPsy2-850M / 外部 API · 取标题时机
 
@@ -95,13 +104,14 @@
 
 ### 找得到
 - 全文搜索（标题、正文、心情、地名），高亮关键词片段；空结果会给出温和提示。
-- 四种筛选：全部 / 收藏 / 有图 / 文字；点顶部筛选胶囊向下展开一列等宽玻璃胶囊（弹簧落入、依次回弹），选中态与当前筛选清楚显示在顶部胶囊。
-- 时间归档与分页：首页按月份归档，月份标题带整月总篇数；每页 20 篇，滑近底部自动加载，也可手动「再看 20 篇」；全部加载后显示「已按月份归档 N 篇」。
+- 顶部「选择」胶囊：**随机 / 倒带（最旧→最新）/ 收藏 / 默认（最新创建在前，即原来的全部）**；点开后向下展开一列与触发胶囊等宽的玻璃胶囊（错峰弹簧落入、可中断），选中态与当前选择清楚显示在顶部胶囊；随机模式带「换一批」。
+- 日期归档、日历与分页：首页按日归档，日期标题带当天篇数；顶部日期胶囊或日期标题打开月历，点选有圆点的日期会加载足够分页并滚动到那一天，之后上下滑连续穿过相邻日期。每页 20 篇，滑近底部自动加载，也可手动「再看 20 篇」；全部加载后显示「已按日期归档 N 篇」。
+- 瀑布流：设置 →「首页瀑布流」可选 1 / 2 / 3 列，三套卡片排版规则，选择持久化。
 - 收藏一键点亮；删除进入 8 秒宽限 Snackbar，点「撤销」原样找回（含照片与排版）。
 
 ### 液态玻璃，而不是半透明白卡片
 - 悬浮胶囊、圆形图标按钮、主按钮、输入搜索条全部由 **GlassUI 的 `glassEffect`** 绘制：真实 backdrop 采样、GPU 模糊、1.5× 鲜活度、SDF 边缘折射、按压缩放。
-- 底部菜单（更多、标题编辑、删除 / 清空 / 退出确认、许可）使用 **GlassUI 的 `glassPanel`**：`GlassMaterial(blur = 11dp, SrcOver 纸色层)` + `GlassShape(smoothing = 0.7)`，采样背后页面，而不是叠一层假透明 PNG；筛选是顶部胶囊展开的一列独立玻璃胶囊。
+- 底部菜单（更多、标题编辑、删除 / 清空 / 退出确认、许可）使用 **GlassUI 的 `glassPanel`**：`GlassMaterial(blur = 11dp, SrcOver 纸色层)` + `GlassShape(smoothing = 0.7)`，采样背后页面，而不是叠一层假透明 PNG；顶部「选择」菜单是触发胶囊展开的一列独立玻璃胶囊。
 - 首页、编辑、预览、详情、搜索、设置顶部有 **五级高斯金字塔纱幕**（32 / 18 / 8 / 2 / 0 dp 的 Blur + `BlendMode.Plus` 叠加，再压一层淡纸色 scrim）。这是从 GlassUI 的 `LiquidTopBlur` 移植的同一套思路，滚动时能看见内容在胶囊背后被渐次模糊、提亮。
 - 阴影是自绘的 8 dp 轻柔环境影，不放进会被裁切的玻璃 layer 里；浅色与深色都保持克制，没有矩形截断。
 - 细节见 [设计说明](docs/DESIGN.md)。
@@ -283,7 +293,8 @@ $env:JAVA_HOME = "C:\path\to\jdk-21"
 
 ## 验证摘要
 
-- **单测**：`NoteIntelligenceTest` 17 + `NoteFeedTest` 2 + `UpdateLogicTest` 8 + `LocationNameTest` 7 + `TitleAssistTest` 10，共 44 / 44 通过（0 失败、0 跳过）。
+- **单测**：`NoteIntelligenceTest` 17 + `NoteFeedTest` 7 + `UpdateLogicTest` 8 + `LocationNameTest` 7 + `TitleAssistTest` 10，共 49 / 49 通过（0 失败、0 跳过）。
+- **2026-12-28 修复 / 调整轮**：桌面图标改为 72dp 可见视口、排序严格按创建时间、新增按日归档与日历跳转、顶部胶囊改为 随机 / 倒带 / 收藏 / 默认 并修好宽度与展开 / 收起 / 快速连点动画、设置新增 1 / 2 / 3 列瀑布流；debug 与 release 在 MuMu Android 15 上实测通过（详见上方 2026-12-28 说明与 [测试报告第 9 节](docs/TEST_REPORT.md)）。
 - **2026-12-27 v1.3.0 更名与图标**：应用名改为 Marble、启动页 / 首页 / 关于 / 分享 / 权限 / 版式署名的品牌文案同步；新图标从提供的 1254×1254 玻璃弹珠罐插画裁切 1004×1004 生成圆角、圆形、自适应、单色主题与应用内标识；GitHub 仓库迁移到 `Genlue/marble`，更新源 / CI 产物 / 示例备份 / 文档链接同步；备份默认名改为 `.marble.zip`（内部格式不变）。`testDebugUnitTest` 44 / 44、debug 与 release 构建成功；release 证书 SHA-256 仍为 `65f6ac70…2c94`。**按要求本轮没有再用 MuMu 复测改名与图标。**
 - **v1.3.0 发布**：[GitHub Actions 运行 52136727353](https://github.com/Genlue/marble/actions/runs/52136727353) 成功（tag `v1.3.0` → commit `76537bf`；44 项单测 → `assembleRelease` → `apksigner` 校验 → [GitHub Release](https://github.com/Genlue/marble/releases/tag/v1.3.0)）。资产：`marble-v1.3.0.apk`（18,561,721 字节，SHA-256 `e003129aff3fcda86a78c22366c8d530d88b290017db1c2702af79114ada5dd1`）、`SHA256SUMS.txt`、`marble-demo-backup.zip`（646,166 字节，SHA-256 `3e6ced54…6d87`）。下载复核：`application-label='Marble'`、versionName 1.3.0 / versionCode 5、V2 证书 SHA-256 `65f6ac70…2c94`（与旧版一致，可覆盖升级）、native-code arm64-v8a + x86_64 且两套 `libshouji_llama.so` 均在包内。试跑 run 52135660291（8m1s）通过（首次试跑 run 52135510111 暴露 sdkmanager 斜杠包名装不了 NDK，已改为分号包名并用试跑验证）。按你的要求没有再用 MuMu 复测 v1.3.0。
 - **2026-12-27 标题助手轮（随 v1.3.0 发布）**：标题助手测试时的 v1.2.0 构建为 debug 55.6 MB、release 17.3 MB；换上 Marble 新图标后的 v1.3.0 release 为 17.7 MB（R8 + 资源压缩；arm64-v8a 与 x86_64 原生库各约 7.0 / 7.5 MB），release 签名证书 SHA-256 与 v1.0.0 相同（`65f6ac70…2c94`）。MuMu Android 15（API 35，x86_64）实测：设置页一键下载 VisionPsy2-850M 的 q4_k_m-imat + mmproj q8（约 577 MB，大小与 SHA-256 通过）、暂停时保留 31.4 MB `.part` 并继续完成、删除后清空、重新下载；中文示例手记「下班路上的粉橘色晚霞」+ 晚霞照片 → 本地模型给出「粉橘色晚霞与木质栈道」，确认后才进入成稿预览；外部 API 指向本机 OpenAI 兼容 mock 时「获取模型」列出 3 个模型、余额显示 ¥88.80、请求带 `reasoning_effort=low` 与 1 张图片（body 约 59 KB）、标题面板显示「午后窗边的猫 / 来自：外部 API · mock-vision-one」；停掉 mock 后「换一题」回退本地模型并写明原因；新建手记不弹标题，点「一键成稿」才拟题。release 包可覆盖安装 v1.0.0，原有 4 篇手记 / 5 张照片保留；并在 release 包内重新下载模型后又跑通了一次中文图文本地拟题（验证 R8 后 JNI 类名保留）。**边界**：未使用真实 DeepSeek API Key（模型列表、余额、推理强度按官方文档实现，只用本机 mock 验证请求格式、界面与回退流程），未在 arm64 真机实测本地推理；本地模型约 577 MB，首次加载与推理需数秒到十几秒。

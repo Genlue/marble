@@ -10,7 +10,9 @@ import com.shouji.notes.core.CloudBalance
 import com.shouji.notes.core.Insight
 import com.shouji.notes.core.HomeCopy
 import com.shouji.notes.core.HomeCopyPresets
+import com.shouji.notes.core.HomeLayout
 import com.shouji.notes.core.Note
+import com.shouji.notes.core.NoteFeed
 import com.shouji.notes.core.NoteImage
 import com.shouji.notes.core.NoteIntelligence
 import com.shouji.notes.core.NoteLayout
@@ -53,11 +55,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class HomeFilter(val label: String) {
-    ALL("全部"),
-    FAVORITES("收藏"),
-    PHOTO("有图"),
-    TEXT("文字"),
+/** The top capsule's four ways to walk through the same archive. */
+enum class HomeSelection(val label: String, val caption: String) {
+    RANDOM("随机", "打乱顺序，随便翻翻"),
+    REWIND("倒带", "从最旧到最新，按创建时间回看"),
+    FAVORITES("收藏", "只看点亮红心的手记"),
+    DEFAULT("默认", "全部手记，最新创建的排在最前"),
 }
 
 sealed interface ShoujiScreen {
@@ -180,7 +183,11 @@ data class ShoujiUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val homeTitle: String = HomeCopyPresets.Default.title,
     val homeSubtitle: String = HomeCopyPresets.Default.subtitle,
-    val filter: HomeFilter = HomeFilter.ALL,
+    val selection: HomeSelection = HomeSelection.DEFAULT,
+    /** Bumped whenever the random selection is chosen again, so the shuffle changes. */
+    val shuffleSeed: Int = 0,
+    /** 1, 2 or 3 column waterfall on the home page. */
+    val homeColumns: Int = HomeLayout.DEFAULT_COLUMNS,
     val screen: ShoujiScreen = ShoujiScreen.Home,
     val composer: ComposerState? = null,
     val snackbar: SnackbarMessage? = null,
@@ -222,6 +229,7 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
             val loaded = repository.load()
             val mode = settings.themeMode()
             val copy = settings.homeCopy() ?: HomeCopyPresets.Default
+            val columns = settings.homeColumns()
             val titleSettings = titleAssistStore.load()
             val referenced = loaded.flatMap { it.images }.map { it.id }.toSet()
             runCatching { processor.cleanupOrphans(referenced) }
@@ -232,6 +240,7 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
                     themeMode = mode,
                     homeTitle = copy.title,
                     homeSubtitle = copy.subtitle,
+                    homeColumns = columns,
                     titleAssist = it.titleAssist.copy(
                         mode = titleSettings.mode,
                         baseUrl = titleSettings.baseUrl,
@@ -317,7 +326,24 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
 
     fun goHome() = _uiState.update { it.copy(screen = ShoujiScreen.Home) }
 
-    fun setFilter(filter: HomeFilter) = _uiState.update { it.copy(filter = filter) }
+    fun setSelection(selection: HomeSelection) {
+        _uiState.update { state ->
+            state.copy(
+                selection = selection,
+                // Picking 随机 again (or coming back to it) rolls a fresh shuffled order.
+                shuffleSeed = if (selection == HomeSelection.RANDOM) state.shuffleSeed + 1 else state.shuffleSeed,
+            )
+        }
+    }
+
+    /** "换一批": a new random order without leaving the 随机 selection. */
+    fun reshuffle() = setSelection(HomeSelection.RANDOM)
+
+    fun setHomeColumns(columns: Int) {
+        val safe = HomeLayout.sanitizeColumns(columns)
+        settings.setHomeColumns(safe)
+        _uiState.update { it.copy(homeColumns = safe) }
+    }
 
     fun handleBack() {
         val state = _uiState.value
@@ -743,10 +769,8 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(Dispatchers.IO) {
             pendingDeleted = null
             val before = _uiState.value.notes
-            val displayTime = if (note.isDraft) note.updatedAt else note.createdAt
-            val updated = (before.filterNot { it.id == note.id } + note).sortedWith(
-                compareByDescending<Note> { it.isDraft == false }.thenByDescending { displayTime }.thenByDescending { it.updatedAt },
-            )
+            // Strictly by creation time: editing, favoriting or drafting never reorders the archive.
+            val updated = NoteFeed.newestFirst(before.filterNot { it.id == note.id } + note)
             try {
                 repository.save(updated)
                 val referenced = updated.flatMap { it.images }.map { it.id }.toSet()
@@ -1325,7 +1349,15 @@ class ShoujiViewModel(application: Application) : AndroidViewModel(application) 
                 repository.save(emptyList())
                 pendingDeleted = null
                 processor.cleanupOrphans(emptySet())
-                _uiState.update { it.copy(notes = emptyList(), busy = null, screen = ShoujiScreen.Home, filter = HomeFilter.ALL) }
+                _uiState.update {
+                    it.copy(
+                        notes = emptyList(),
+                        busy = null,
+                        screen = ShoujiScreen.Home,
+                        selection = HomeSelection.DEFAULT,
+                        shuffleSeed = 0,
+                    )
+                }
                 showSnackbar("已清空本机的手记与照片")
             } catch (_: Throwable) {
                 _uiState.update { it.copy(busy = null) }

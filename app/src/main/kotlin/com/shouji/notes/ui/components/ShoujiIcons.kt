@@ -216,6 +216,43 @@ object ShoujiIcons {
             circle(8.3f, 14.4f, 0.9f); circle(12f, 14.4f, 0.9f); circle(15.7f, 14.4f, 0.9f)
         }
     }
+    val Shuffle: ImageVector by lazy {
+        stroke("Shuffle") {
+            moveTo(3.5f, 7f); lineTo(6.6f, 7f)
+            curveTo(8.5f, 7f, 9.5f, 7.7f, 10.5f, 9f)
+            lineTo(13.5f, 15f)
+            curveTo(14.5f, 16.3f, 15.5f, 17f, 17.4f, 17f)
+            lineTo(20.2f, 17f)
+            moveTo(3.5f, 17f); lineTo(6.6f, 17f)
+            curveTo(8.5f, 17f, 9.5f, 16.3f, 10.5f, 15f)
+            lineTo(13.5f, 9f)
+            curveTo(14.5f, 7.7f, 15.5f, 7f, 17.4f, 7f)
+            lineTo(20.2f, 7f)
+            moveTo(17.4f, 4.2f); lineTo(20.2f, 7f); lineTo(17.4f, 9.8f)
+            moveTo(17.4f, 14.2f); lineTo(20.2f, 17f); lineTo(17.4f, 19.8f)
+        }
+    }
+    val Rewind: ImageVector by lazy {
+        stroke("Rewind") {
+            moveTo(11.2f, 6.4f); lineTo(4.6f, 12f); lineTo(11.2f, 17.6f); close()
+            moveTo(19.4f, 6.4f); lineTo(12.8f, 12f); lineTo(19.4f, 17.6f); close()
+        }
+    }
+    val Stack: ImageVector by lazy {
+        stroke("Stack") {
+            moveTo(4f, 8.2f); lineTo(12f, 4.2f); lineTo(20f, 8.2f); lineTo(12f, 12.2f); close()
+            moveTo(4f, 12.4f); lineTo(12f, 16.4f); lineTo(20f, 12.4f)
+            moveTo(4f, 16.4f); lineTo(12f, 20.4f); lineTo(20f, 16.4f)
+        }
+    }
+    val Grid: ImageVector by lazy {
+        stroke("Grid") {
+            roundRect(4f, 4f, 10.4f, 10.4f, 2f)
+            roundRect(13.6f, 4f, 20f, 10.4f, 2f)
+            roundRect(4f, 13.6f, 10.4f, 20f, 2f)
+            roundRect(13.6f, 13.6f, 20f, 20f, 2f)
+        }
+    }
     val TextQuote: ImageVector by lazy {
         stroke("Quote") {
             curveStart(5.2f, 11.6f)

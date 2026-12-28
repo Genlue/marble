@@ -23,6 +23,33 @@ DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 CROP = (120, 250, 1124, 1254)
 BG_HEX = "#FDE9A8"
 
+# Adaptive layers are 108dp; only the centred 72dp viewport is shown by the
+# launcher. Scaling the full crop to that viewport (instead of bleeding the
+# crop across all 108dp) keeps the desktop icon looking exactly like the
+# in-app Marble mark instead of a 1.5x zoomed crop.
+ADAPTIVE_VIEWPORT_DP = 72.0
+ADAPTIVE_LAYER_DP = 108.0
+
+
+def adaptive_foreground(im: Image.Image, layer_px: int) -> Image.Image:
+    """Full artwork centred in the 108dp layer, sized to the 72dp visible viewport."""
+    layer = Image.new("RGBA", (layer_px, layer_px), (0, 0, 0, 0))
+    visible_px = round(layer_px * ADAPTIVE_VIEWPORT_DP / ADAPTIVE_LAYER_DP)
+    art = cropped_artwork(im, visible_px, None)
+    offset = (layer_px - visible_px) // 2
+    layer.alpha_composite(art, (offset, offset))
+    return layer
+
+
+def adaptive_icon_view(layer: Image.Image, mask: Image.Image) -> Image.Image:
+    """Crop the 108dp layer to the 72dp viewport a launcher actually shows, then mask it."""
+    size = layer.width
+    inner = round(size * ADAPTIVE_VIEWPORT_DP / ADAPTIVE_LAYER_DP)
+    offset = (size - inner) // 2
+    view = layer.crop((offset, offset, offset + inner, offset + inner)).copy()
+    view.putalpha(mask)
+    return view
+
 
 def rounded_mask(size: int, radius_ratio: float = 0.232, ss: int = 4) -> Image.Image:
     """Anti-aliased super-sampled rounded-square alpha mask."""
@@ -99,10 +126,10 @@ def main() -> None:
         folder.mkdir(parents=True, exist_ok=True)
         cropped_artwork(im, px, rounded_mask(px)).save(folder / "ic_launcher.png", optimize=True)
         cropped_artwork(im, px, circle_mask(px)).save(folder / "ic_launcher_round.png", optimize=True)
-        # Adaptive layers are 108dp: the cropped artwork bleeds to the edges, the
-        # launcher mask reveals the jar mouth, marbles and tag in its safe zone.
+        # Adaptive layers are 108dp; the artwork is scaled into the centred 72dp
+        # viewport a launcher shows, matching the in-app mark's composition.
         layer_px = int(108 * factor)
-        cropped_artwork(im, layer_px, None).save(folder / "ic_launcher_foreground.png", optimize=True)
+        adaptive_foreground(im, layer_px).save(folder / "ic_launcher_foreground.png", optimize=True)
         monochrome_layer(layer_px).save(folder / "ic_launcher_monochrome.png", optimize=True)
 
     # Play Store style 512px icon and the in-app brand mark.
@@ -113,13 +140,16 @@ def main() -> None:
     # Adaptive preview at 432px (xxxhdpi), circle + rounded-square masks.
     preview_size = 432
     bg_color = Image.new("RGB", (1, 1), tuple(int(BG_HEX[i:i + 2], 16) for i in (1, 3, 5))).getpixel((0, 0))
-    fg = cropped_artwork(im, preview_size, None)
+    fg = adaptive_foreground(im, preview_size)
     layer = Image.alpha_composite(Image.new("RGBA", (preview_size, preview_size), bg_color + (255,)), fg)
     layer.save(DESIGN / "icon-adaptive-layer.png", optimize=True)
-    circle = layer.copy()
-    circle.putalpha(circle_mask(preview_size))
-    squircle = layer.copy()
-    squircle.putalpha(squircle_mask(preview_size))
+    viewport = round(preview_size * ADAPTIVE_VIEWPORT_DP / ADAPTIVE_LAYER_DP)
+    circle = adaptive_icon_view(layer, circle_mask(viewport)).resize(
+        (preview_size, preview_size), Image.Resampling.LANCZOS
+    )
+    squircle = adaptive_icon_view(layer, squircle_mask(viewport)).resize(
+        (preview_size, preview_size), Image.Resampling.LANCZOS
+    )
     legacy = cropped_artwork(im, preview_size, rounded_mask(preview_size))
 
     # Contact sheet: legacy rounded plate, adaptive circle, adaptive squircle,

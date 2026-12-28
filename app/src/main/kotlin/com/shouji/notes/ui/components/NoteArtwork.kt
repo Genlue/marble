@@ -69,14 +69,16 @@ fun NotePaper(
     note: Note,
     modifier: Modifier = Modifier,
     detail: Boolean = false,
+    cornerRadius: Dp? = null,
+    shadowElevation: Dp? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = ShoujiTheme.colors
     val accent = Color(note.accent.toInt())
-    val shape = RoundedCornerShape(if (detail) 32.dp else 28.dp)
+    val shape = RoundedCornerShape(cornerRadius ?: if (detail) 32.dp else 28.dp)
     val base = colors.paper
     val shadowModifier = Modifier.shadow(
-        elevation = if (colors.isDark) 0.dp else if (detail) 10.dp else 7.dp,
+        elevation = shadowElevation ?: if (colors.isDark) 0.dp else if (detail) 10.dp else 7.dp,
         shape = shape,
         clip = false,
         ambientColor = accent.copy(alpha = 0.24f),
